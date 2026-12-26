@@ -19,6 +19,9 @@ repository is not the final home.
 
 - Package: R&D in `php-db/phpdb-parser`; final 2.0 delivery is the single `php-db/phpdb` package
   on branch `2.0.x` with `PhpDb\` mapped to `src/`. `phpdb-parser` is not published.
+- CI: all CI is delegated to the reusable workflow in `php-db/phpdb-qa-tools`; this repository
+  keeps only a thin caller workflow. Mago is pinned and bumped in `phpdb-qa-tools` (currently
+  1.70.1), not here.
 - Namespace: `PhpDb\Sql\`, the historical namespace carried into the 2.0 core.
 - Target: phpdb 2.0 and the 3.0 line. There is no compatibility bridge; 0.6.x and 2.0 classes do
   not coexist.

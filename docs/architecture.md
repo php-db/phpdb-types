@@ -877,6 +877,12 @@ The former open gaps are settled as follows. The normative details are in the re
 - Live integration tests run against MySQL, MariaDB (where `phpdb-mysql` supports it), PostgreSQL,
   and SQLite covering capability profiles, rewriters, prepared binding, native buffering, native
   row prototypes, named adapters, and gateways. Local container runtime is wslc; CI uses Docker.
+- All CI is handled by the reusable workflow in `php-db/phpdb-qa-tools`. Consumer repositories
+  keep only a thin caller workflow that invokes it; Mago format, lint, analyze, and guard, the
+  PHPUnit test jobs, coverage, infection, and database service setup are owned by qa-tools. The
+  Mago version is pinned in qa-tools' `mago.toml`, workflow input default, and documentation, and
+  is bumped there by PR (currently 1.70.1). Consumers do not pin Mago or define repo-local CI
+  steps.
 
 ### 12.9 Errors, backward compatibility, and packaging
 

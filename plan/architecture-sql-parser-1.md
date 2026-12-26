@@ -224,6 +224,9 @@ to that document.
   are allowed without BC notice, and nothing is published to Packagist from here.
 - **CON-006**: All decisions in `docs/architecture.md` section 12 are settled and binding; the
   tasks and requirements in this plan reflect them. No item from that section remains open.
+- **CON-007**: All CI is handled by the reusable workflow in `php-db/phpdb-qa-tools`. Consumer
+  repositories keep only a thin caller workflow and define no repo-local CI jobs or Mago version
+  pins. Mago is pinned and bumped in `phpdb-qa-tools` (1.70.1).
 - **GUD-001**: Use `match` for discrete node and keyword dispatch instead of chained `if` blocks.
 - **GUD-002**: Use named parameters for methods with more than one argument, and named constructors
   for exceptions (`forUnsupportedFeature`, `forInvalidPlacement`, and similar).
@@ -248,7 +251,7 @@ to that document.
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
 | TASK-001 | Create `composer.json`: name `php-db/phpdb-parser`, description "SQL:2023 parser and platform compilation layer for php-db", license BSD-3-Clause, PHP `~8.3.0 \|\| ~8.4.0 \|\| ~8.5.0`, PSR-4 `PhpDb\\Sql\\` -> `src/`, `autoload.files` including `src/Polyfill/SortDirection.php`, autoload-dev `PhpDbTest\\Sql\\` -> `test/unit/`, require-dev `phpunit/phpunit`, `infection/infection`, `php-db/phpdb-qa-tools`, and scripts `check`, `cs-check`, `cs-fix`, `static-analysis`, `test`, `test-coverage`, `mutation-test`. | | |
-| TASK-002 | Create tooling files: `mago.toml` extending `vendor/php-db/phpdb-qa-tools/mago.toml` with `php-version = "8.3.0"` and source paths `src`, `test`; `phpunit.xml.dist` with a unit test suite over `./test/unit` and `./test/security`, strict output/deprecation flags, and `cacheDirectory=".phpunit.cache"`; `.gitattributes` export-ignore entries; `.github/workflows/continuous-integration.yml` PHP 8.3, 8.4, and 8.5 matrix running `composer check`. | | |
+| TASK-002 | Create tooling files: `mago.toml` extending `vendor/php-db/phpdb-qa-tools/mago.toml` with `php-version = "8.3.0"` and source paths `src`, `test`; `phpunit.xml.dist` based on `vendor/php-db/phpdb-qa-tools/templates/phpunit.xml.dist` with unit test suites over `./test/unit` and `./test/security`, strict output/deprecation flags, and `cacheDirectory=".phpunit.cache"`; `.gitattributes` export-ignore entries; and `.github/workflows/continuous-integration.yml` as a thin caller workflow with one `qa` job invoking `php-db/phpdb-qa-tools/.github/workflows/continuous-integration.yml@0.1.x` with `secrets: inherit`, `php-versions: '["8.3", "8.4", "8.5"]'`, `coverage-php-version: "8.5"`, `enable-codecov: true`, and `enable-infection: true`. Do not define repo-local CI jobs, standalone Mago invocations, or Mago version pins; the Mago version and all CI behavior are owned by `phpdb-qa-tools` (CON-007). | | |
 | TASK-003 | Create `src/Exception/ExceptionInterface.php`, `src/Exception/RuntimeException.php`, `src/Exception/InvalidArgumentException.php`, and `src/Exception/UnsupportedFeatureException.php`. Implement named constructors `forUnsupportedFeature(SqlFeature $feature, ?SourceSpan $span, ?string $platformName = null)`, `forInvalidPlacement(string $position, string $nodeClass, ?SourceSpan $span = null)`, and `forPlaceholderCountMismatch(int $emitted, int $collected)`. | | |
 | TASK-004 | Create `src/SourceSpan.php` with readonly `startLine`, `startColumn`, `endLine`, `endColumn`, and `src/Platform/ServerVersion.php` parsing `major.minor.patch` with named constructor `fromString(string $version)`. Create `src/Polyfill/SortDirection.php` with the verbatim global conditional polyfill (`if (! enum_exists('SortDirection')) { enum SortDirection { case Ascending; case Descending; } }`) for PHP below 8.6, loaded by composer `files`, and note the deprecation trigger when the minimum PHP version reaches 8.6. Add unit tests in `test/unit/SourceSpanTest.php`, `test/unit/Platform/ServerVersionTest.php`, and `test/unit/Polyfill/SortDirectionTest.php` asserting both cases exist and no namespaced duplicate exists. | | |
 | TASK-005 | Create `src/Platform/SqlFeature.php` as a string-backed enum with `CORE` for SQL-92 mandatory constructs, cases for SQL:2023 ids `F292`, `F868`, `T054`, `T055`, `T056`, `T081`, `T133`, `T626`, `T662`, `T801`, `T802`, `T803`, `T811` to `T814`, `T860` to `T864`, `T879` to `T882`, plus `MERGE` and `PROPERTY_GRAPH`, and baseline feature cases for CTEs, recursive CTEs, windows, `FILTER`, grouping sets, `IS DISTINCT FROM`, `LATERAL`, `FETCH ... WITH TIES`, and every other optional AST construct in section 8. Create `src/Platform/Capabilities.php` with readonly `supports(SqlFeature $feature): bool` and `maxParameters(): int` over an explicit feature list and limit. | | |
@@ -379,7 +382,9 @@ to that document.
 ## 4. Dependencies
 
 - **DEP-001**: PHP 8.3 or newer on every supported matrix leg.
-- **DEP-002**: `php-db/phpdb-qa-tools` 0.1.x-dev for the shared Mago configuration.
+- **DEP-002**: `php-db/phpdb-qa-tools` 0.1.x-dev for the shared Mago configuration, PHPUnit
+  baseline, and reusable CI workflow. Its Mago pin is currently 1.70.1 and is bumped in qa-tools,
+  never in this repository.
 - **DEP-003**: `phpunit/phpunit` and `infection/infection` as development dependencies.
 - **DEP-004**: Sibling repositories `phpdb-mysql`, `phpdb-pgsql`, and `phpdb-sqlite` for Phase 6.
 - **DEP-005**: The capability research matrix recorded in `docs/architecture.md` for Phase 6
@@ -392,7 +397,8 @@ to that document.
 ## 5. Files
 
 - **FILE-001**: `composer.json`, `mago.toml`, `phpunit.xml.dist`, `.gitattributes`, `.gitignore`,
-  `.github/workflows/continuous-integration.yml` (package metadata and tooling).
+  `.github/workflows/continuous-integration.yml` (package metadata, inherited tooling config, and
+  the thin qa-tools caller workflow).
 - **FILE-002**: `src/Exception/*.php` (exception hierarchy and named constructors).
 - **FILE-003**: `src/SourceSpan.php`, `src/Platform/ServerVersion.php`, `src/Platform/SqlFeature.php`,
   `src/Platform/Capabilities.php` (value types and capability model).
