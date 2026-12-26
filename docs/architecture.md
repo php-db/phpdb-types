@@ -56,7 +56,7 @@ Historical names are retained at the root.
 |---|---|---|
 | Statements | `PhpDb\Sql\Select`, `Insert`, `Update`, `Delete`, `Combine` | migrated from phpdb, now immutable AST nodes |
 | Predicates | `PhpDb\Sql\Predicate\Operator`, `In`, `Between`, `Like`, `IsNull`, ... | migrated from phpdb |
-| Identifiers | `PhpDb\Sql\Argument\Identifier`, `PhpDb\Sql\TableIdentifier` | migrated from phpdb, now objects quoted by the platform; `TableIdentifier` is transitional and likely replaced by a variation of `webware/webware-phpdb`'s `SchemaInterface` implementation (section 12.10) |
+| Identifiers | `PhpDb\Sql\Argument\Identifier`, `PhpDb\Sql\TableIdentifier` | migrated from phpdb, now objects quoted by the platform; `TableIdentifier` is transitional and likely replaced by the schema-aware identifier of the `PhpDb\SchemaInterface`/`PhpDb\SchemaFactory` implementation migrated into php-db (section 12.10) |
 | Bound parameters | `PhpDb\Sql\Argument\Value` | the only path for runtime values |
 | Typed non-parameter literals | `PhpDb\Sql\Argument\Literal` | closed `int`, `bool`, `null`, validated numeric |
 | Raw SQL | `PhpDb\Sql\Expression`, `PhpDb\Sql\Literal` | trusted factories only |
@@ -685,7 +685,7 @@ migrates into `php-db/phpdb` branch `2.0.x` with git history preserved.
 | `PhpDb\Sql\Predicate\*` | `PhpDb\Sql\Predicate\*`; every value operand is `Argument\Value` |
 | `PhpDb\Sql\Expression`, `Literal` | raw SQL nodes, parser-validated or built through `TrustedSql`; no `quoteValue` substitution |
 | `PhpDb\Sql\Argument\*` | typed argument nodes; values are parameters, identifiers are objects |
-| `PhpDb\Sql\TableIdentifier` | transitional schema-aware table identifier contract; likely replaced by a variation of `webware/webware-phpdb`'s `PhpDb\SchemaInterface` implementation; `SchemaFactory` accessors preserved (section 12.10) |
+| `PhpDb\Sql\TableIdentifier` | transitional schema-aware table identifier contract; likely replaced by the identifier of the phpdb-owned `PhpDb\SchemaInterface`/`PhpDb\SchemaFactory` migrated in from webware-phpdb; accessor contract preserved (section 12.10) |
 | `PhpDb\Sql\Ddl\*` | `PhpDb\Sql\Ddl\*` AST nodes rendered by platforms |
 | `PhpDb\Sql\Platform\*` | `PhpDb\Sql\Platform\*` strategy and true decorators; driver platforms live in driver packages; `PlatformInterface::getName()` is removed |
 | Historical statement facade (`PhpDb\Sql` class with `select()`, `insert()`, `update()`, `delete()`, `prepareStatementForSqlObject()`) | `PhpDb\Sql\QueryBuilder` with `select()`, `insert()`, `update()`, `delete()`, and `compile(SqlInterface): CompiledStatement`; no class named `Sql` is added under `PhpDb\Sql` |
@@ -898,27 +898,27 @@ The former open gaps are settled as follows. The normative details are in the re
   `EventFeature`. Driver packages require `php-db/phpdb` 2.x. `phpdb-parser` is R&D only and is
   not published.
 
-### 12.10 Table identifiers and `SchemaInterface`
+### 12.10 Table identifiers, `SchemaInterface`, and `SchemaFactory`
 
-- `PhpDb\Sql\TableIdentifier` is transitional. It is expected to be replaced by a variation of
-  `webware/webware-phpdb`'s `PhpDb\SchemaInterface` implementation or a schema identifier class
-  built around that contract. Do not make the final AST, builder, or gateway API depend on the
-  concrete `TableIdentifier` class.
-- The existing `webware/webware-phpdb` contract is: `PhpDb\SchemaInterface` is a marker for
-  string-backed enums whose case values are unprefixed table names and whose `NAME` constant is
-  the shared schema identifier, with an empty string meaning the connection default.
-  `PhpDb\SchemaFactory` resolves call-time and configured prefix, separator, schema, and backup
-  overrides and returns the table identifier used by `QueryBuilder`, `Select`, `Insert`,
-  `Update`, `Delete`, `TableGateway`, `RowGateway`, and DDL. It currently returns
-  `PhpDb\Sql\TableIdentifier`.
-- The 2.0 parser and core accept a schema-aware table identifier object as a table position.
-  During R&D that object is `TableIdentifier`. When the replacement lands, it must preserve the
-  table identifier accessors used by `SchemaFactory` and consumers: `getTable()`, `getSchema()`,
-  `getPrefix()`, `getSeparator()`, `getUnprefixedTable()`, `getTableAndSchema()`, and the
-  `SEPARATOR` default. `SchemaFactory` and `SchemaInterface` move or change in tandem with
-  `webware/webware-phpdb`; `phpdb-parser` does not depend on `webware/webware-phpdb` at runtime.
-- The replacement name and exact package placement are deferred to the 2.0 migration, but the
-  contract seam is fixed now: `QueryBuilder`, the AST, and retained gateways type-hint the
-  schema-aware table identifier contract, not `TableIdentifier` as a final class. Tests cover
-  `SchemaFactory`-produced identifiers flowing through `QueryBuilder`, `Select`, `TableGateway`,
-  `RowGateway`, and DDL without string splitting.
+- Schema support migrates from `webware/webware-phpdb` into `php-db/phpdb` 2.0. `PhpDb\SchemaInterface`
+  and `PhpDb\SchemaFactory` become php-db-owned code under `PhpDb\`. After the migration, webware
+  drops its copies and consumes the php-db implementation. This is a one-way migration into
+  php-db, not a dependency on webware: no webware package appears in php-db `require`,
+  `require-dev`, or test imports.
+- The contract being migrated is: `PhpDb\SchemaInterface` is a marker for string-backed enums
+  whose case values are unprefixed table names and whose `NAME` constant is the shared schema
+  identifier, with an empty string meaning the connection default. `PhpDb\SchemaFactory` resolves
+  call-time and configured prefix, separator, schema, and backup overrides and returns the
+  schema-aware table identifier used by `QueryBuilder`, `Select`, `Insert`, `Update`, `Delete`,
+  `TableGateway`, `RowGateway`, and DDL. It currently returns `PhpDb\Sql\TableIdentifier`.
+- `PhpDb\Sql\TableIdentifier` is transitional. It is expected to be replaced by the schema-aware
+  identifier delivered with the php-db-owned `SchemaInterface`/`SchemaFactory` implementation.
+  The replacement must preserve the table identifier accessors used by `SchemaFactory` and
+  consumers: `getTable()`, `getSchema()`, `getPrefix()`, `getSeparator()`,
+  `getUnprefixedTable()`, `getTableAndSchema()`, and the `SEPARATOR` default.
+- The 2.0 parser and core accept that schema-aware table identifier object as a table position.
+  The final identifier class name is deferred to the 2.0 migration, but the contract seam is fixed
+  now: `QueryBuilder`, the AST, and retained gateways type-hint the schema-aware table identifier
+  contract, not `TableIdentifier` as a final class. Tests cover identifiers produced by the
+  phpdb-owned `SchemaFactory` flowing through `QueryBuilder`, `Select`, `TableGateway`,
+  `RowGateway`, and DDL without string splitting, using phpdb classes only.
