@@ -7,3 +7,10 @@ includes = ["vendor"]
 
 [formatter]
 parentheses-around-new-in-member-access = true
+
+[linter.rules]
+# Project doctrine: public methods return contracts, never self or static.
+prefer-self-return-type = { enabled = false }
+
+[analyzer]
+unchecked-exception-classes = ["PhpDb\\Sql\\Exception\\InvalidArgumentExceptionInterface"]

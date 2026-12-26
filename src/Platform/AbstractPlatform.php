@@ -6,11 +6,12 @@ namespace PhpDb\Sql\Platform;
 
 use Override;
 use PhpDb\Sql\Argument\Identifier;
-use PhpDb\Sql\Argument\Literal as ArgumentLiteral;
+use PhpDb\Sql\Argument\LiteralInterface as ArgumentLiteralInterface;
 use PhpDb\Sql\Argument\Placeholder;
 use PhpDb\Sql\Argument\QualifiedIdentifier;
 use PhpDb\Sql\Argument\Value;
 use PhpDb\Sql\CompiledStatement;
+use PhpDb\Sql\CompiledStatementInterface;
 use PhpDb\Sql\Exception\InvalidArgumentException;
 use PhpDb\Sql\Expression;
 use PhpDb\Sql\ExpressionInterface;
@@ -39,7 +40,7 @@ use PhpDb\Sql\Predicate\NotIn;
 use PhpDb\Sql\Predicate\NotLike;
 use PhpDb\Sql\Predicate\Operator;
 use PhpDb\Sql\Predicate\PredicateSet;
-use PhpDb\Sql\Select;
+use PhpDb\Sql\SelectInterface;
 use PhpDb\Sql\SqlInterface;
 use PhpDb\Sql\TableIdentifierInterface;
 use PhpDb\Sql\Wildcard;
@@ -59,7 +60,9 @@ use function str_replace;
  * names.
  *
  * There is deliberately no value-quoting method. Runtime values are emitted as platform
- * placeholders and collected in the compile context.
+ * placeholders and collected in the compile context. Protected process methods take concrete AST
+ * node classes because node dispatch is an internal detail of the renderer; public contracts use
+ * interfaces.
  *
  * @api
  * @mago-expect lint:cyclomatic-complexity, lint:kan-defect, lint:too-many-methods
@@ -67,7 +70,7 @@ use function str_replace;
 abstract class AbstractPlatform implements PlatformInterface
 {
     #[Override]
-    public function compile(SqlInterface $sqlObject): CompiledStatement
+    public function compile(SqlInterface $sqlObject): CompiledStatementInterface
     {
         $context = $this->createCompileContext();
         $sql     = $this->process($sqlObject, $context);
@@ -75,7 +78,7 @@ abstract class AbstractPlatform implements PlatformInterface
         return new CompiledStatement($sql, $context->parameterContainer());
     }
 
-    protected function createCompileContext(): CompileContext
+    protected function createCompileContext(): CompileContextInterface
     {
         return new CompileContext(
             maxParameters: $this->getCapabilities()->maxParameters(),
@@ -95,17 +98,17 @@ abstract class AbstractPlatform implements PlatformInterface
     /**
      * Dispatches a node to its single-node renderer.
      */
-    protected function process(SqlInterface $node, CompileContext $context): string
+    protected function process(SqlInterface $node, CompileContextInterface $context): string
     {
         return match (true) {
-            $node instanceof Select                   => $this->processSelect($node, $context),
+            $node instanceof SelectInterface          => $this->processSelect($node, $context),
             $node instanceof Identifier               => $this->quoteIdentifier($node),
             $node instanceof QualifiedIdentifier      => $this->quoteIdentifierChain($node),
             $node instanceof TableIdentifierInterface => $this->processTableIdentifier($node),
             $node instanceof Wildcard                 => '*',
             $node instanceof Value                    => $context->placeholderFor($node),
             $node instanceof Placeholder              => $context->bindPlaceholder($node),
-            $node instanceof ArgumentLiteral          => $this->processArgumentLiteral($node),
+            $node instanceof ArgumentLiteralInterface => $this->processArgumentLiteral($node),
             $node instanceof Expression               => $node->getSql(),
             $node instanceof RawLiteral               => $node->getSql(),
             $node instanceof StringLiteral            => $this->processStringLiteral($node),
@@ -130,11 +133,13 @@ abstract class AbstractPlatform implements PlatformInterface
             $node instanceof IsNotNull                => "{$this->process($node->getLeft(), $context)} IS NOT NULL",
             $node instanceof Exists                   => $this->processExists($node, $context),
             $node instanceof PredicateSet             => $this->processPredicateSet($node, $context),
+            $node instanceof FetchFirst               => $this->processFetchFirst($node),
+            $node instanceof Offset                   => $this->processOffset($node),
             default => throw InvalidArgumentException::forUnsupportedNode($node::class),
         };
     }
 
-    protected function processArgumentLiteral(ArgumentLiteral $literal): string
+    protected function processArgumentLiteral(ArgumentLiteralInterface $literal): string
     {
         $value = $literal->getValue();
 
@@ -147,7 +152,7 @@ abstract class AbstractPlatform implements PlatformInterface
         };
     }
 
-    protected function processBetween(Between $predicate, CompileContext $context): string
+    protected function processBetween(Between $predicate, CompileContextInterface $context): string
     {
         return "{$this->process($predicate->getLeft(), $context)} BETWEEN {$this->process(
      $predicate->getLow(),
@@ -155,19 +160,19 @@ abstract class AbstractPlatform implements PlatformInterface
  )} AND {$this->process($predicate->getHigh(), $context)}";
     }
 
-    protected function processExists(Exists $predicate, CompileContext $context): string
+    protected function processExists(Exists $predicate, CompileContextInterface $context): string
     {
         return "EXISTS ({$this->process($predicate->getSubquery(), $context)})";
     }
 
     protected function processFetchFirst(FetchFirst $fetchFirst): string
     {
-        $clause = "FETCH FIRST {$this->processLimitValue($fetchFirst->count)} ROWS";
+        $clause = "FETCH FIRST {$this->processLimitValue($fetchFirst->getCount())} ROWS";
 
-        return $fetchFirst->withTies ? "{$clause} WITH TIES" : "{$clause} ONLY";
+        return $fetchFirst->withTies() ? "{$clause} WITH TIES" : "{$clause} ONLY";
     }
 
-    protected function processIn(In $predicate, CompileContext $context): string
+    protected function processIn(In $predicate, CompileContextInterface $context): string
     {
         return "{$this->process($predicate->getLeft(), $context)} IN ({$this->processList(
      $predicate->getValues(),
@@ -183,7 +188,7 @@ abstract class AbstractPlatform implements PlatformInterface
         return null === $precision ? $sql : sprintf('%s(%d)', $sql, $precision);
     }
 
-    protected function processLike(Like $predicate, CompileContext $context): string
+    protected function processLike(Like $predicate, CompileContextInterface $context): string
     {
         $sql = "{$this->process($predicate->getLeft(), $context)} LIKE {$this->process(
      $predicate->getPattern(),
@@ -194,7 +199,7 @@ abstract class AbstractPlatform implements PlatformInterface
         return null === $escape ? $sql : "{$sql} ESCAPE {$this->process($escape, $context)}";
     }
 
-    protected function processLimitValue(int|ArgumentLiteral $value): string
+    protected function processLimitValue(int|ArgumentLiteralInterface $value): string
     {
         if (is_int($value)) {
             return (string) $value;
@@ -216,7 +221,7 @@ abstract class AbstractPlatform implements PlatformInterface
     /**
      * @param list<ExpressionInterface> $expressions
      */
-    protected function processList(array $expressions, CompileContext $context): string
+    protected function processList(array $expressions, CompileContextInterface $context): string
     {
         $parts = [];
 
@@ -232,7 +237,7 @@ abstract class AbstractPlatform implements PlatformInterface
         return "N{$this->quoteStringValue($literal->getValue())}";
     }
 
-    protected function processNotBetween(NotBetween $predicate, CompileContext $context): string
+    protected function processNotBetween(NotBetween $predicate, CompileContextInterface $context): string
     {
         return "{$this->process($predicate->getLeft(), $context)} NOT BETWEEN {$this->process(
      $predicate->getLow(),
@@ -240,7 +245,7 @@ abstract class AbstractPlatform implements PlatformInterface
  )} AND {$this->process($predicate->getHigh(), $context)}";
     }
 
-    protected function processNotIn(NotIn $predicate, CompileContext $context): string
+    protected function processNotIn(NotIn $predicate, CompileContextInterface $context): string
     {
         return "{$this->process($predicate->getLeft(), $context)} NOT IN ({$this->processList(
      $predicate->getValues(),
@@ -248,7 +253,7 @@ abstract class AbstractPlatform implements PlatformInterface
  )})";
     }
 
-    protected function processNotLike(NotLike $predicate, CompileContext $context): string
+    protected function processNotLike(NotLike $predicate, CompileContextInterface $context): string
     {
         $sql = "{$this->process($predicate->getLeft(), $context)} NOT LIKE {$this->process(
      $predicate->getPattern(),
@@ -261,10 +266,10 @@ abstract class AbstractPlatform implements PlatformInterface
 
     protected function processOffset(Offset $offset): string
     {
-        return "OFFSET {$this->processLimitValue($offset->count)} ROWS";
+        return "OFFSET {$this->processLimitValue($offset->getCount())} ROWS";
     }
 
-    protected function processOperator(Operator $operator, CompileContext $context): string
+    protected function processOperator(Operator $operator, CompileContextInterface $context): string
     {
         return "{$this->process($operator->getLeft(), $context)} {$operator->getOperator()} {$this->process(
      $operator->getRight(),
@@ -275,7 +280,7 @@ abstract class AbstractPlatform implements PlatformInterface
     /**
      * @param list<array{expression: ExpressionInterface, direction: ?SortDirection}> $order
      */
-    protected function processOrder(array $order, CompileContext $context): string
+    protected function processOrder(array $order, CompileContextInterface $context): string
     {
         $parts = [];
 
@@ -296,7 +301,7 @@ abstract class AbstractPlatform implements PlatformInterface
         return implode(', ', $parts);
     }
 
-    protected function processPredicateSet(PredicateSet $set, CompileContext $context): string
+    protected function processPredicateSet(PredicateSet $set, CompileContextInterface $context): string
     {
         $parts = [];
 
@@ -308,11 +313,11 @@ abstract class AbstractPlatform implements PlatformInterface
         return implode(" {$set->getCombinator()} ", $parts);
     }
 
-    protected function processSelect(Select $select, CompileContext $context): string
+    protected function processSelect(SelectInterface $select, CompileContextInterface $context): string
     {
         $columns = [];
 
-        foreach ($select->columns as $column) {
+        foreach ($select->getColumns() as $column) {
             $rendered = $this->process($column['expression'], $context);
 
             if (null !== $column['alias']) {
@@ -322,26 +327,30 @@ abstract class AbstractPlatform implements PlatformInterface
             $columns[] = $rendered;
         }
 
-        $sql = [] === $select->columns ? 'SELECT *' : 'SELECT ' . implode(', ', $columns);
+        $sql = [] === $select->getColumns() ? 'SELECT *' : 'SELECT ' . implode(', ', $columns);
 
-        if (null !== $select->from) {
-            $sql .= " FROM {$this->process($select->from, $context)}";
+        $from = $select->getFrom();
+        if (null !== $from) {
+            $sql .= " FROM {$this->process($from, $context)}";
         }
 
-        if (null !== $select->where) {
-            $sql .= " WHERE {$this->process($select->where, $context)}";
+        $where = $select->getWhere();
+        if (null !== $where) {
+            $sql .= " WHERE {$this->process($where, $context)}";
         }
 
-        if ([] !== $select->order) {
-            $sql .= " ORDER BY {$this->processOrder($select->order, $context)}";
+        if ([] !== $select->getOrder()) {
+            $sql .= " ORDER BY {$this->processOrder($select->getOrder(), $context)}";
         }
 
-        if (null !== $select->offset) {
-            $sql .= " {$this->processOffset($select->offset)}";
+        $offset = $select->getOffset();
+        if (null !== $offset) {
+            $sql .= " {$this->process($offset, $context)}";
         }
 
-        if (null !== $select->fetchFirst) {
-            $sql .= " {$this->processFetchFirst($select->fetchFirst)}";
+        $fetchFirst = $select->getFetchFirst();
+        if (null !== $fetchFirst) {
+            $sql .= " {$this->process($fetchFirst, $context)}";
         }
 
         return $sql;

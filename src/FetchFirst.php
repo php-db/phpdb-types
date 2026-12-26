@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace PhpDb\Sql;
 
-use PhpDb\Sql\Argument\Literal;
+use PhpDb\Sql\Argument\LiteralInterface;
 use PhpDb\Sql\Exception\InvalidArgumentException;
 
 use function is_int;
@@ -18,11 +18,21 @@ use function is_int;
 final readonly class FetchFirst implements SqlInterface
 {
     public function __construct(
-        public int|Literal $count,
-        public bool $withTies = false,
+        private int|LiteralInterface $count,
+        private bool $withTies = false,
     ) {
         if (is_int($count) && $count < 1) {
             throw InvalidArgumentException::forNonPositiveLimit('FETCH FIRST', $count);
         }
+    }
+
+    public function getCount(): int|LiteralInterface
+    {
+        return $this->count;
+    }
+
+    public function withTies(): bool
+    {
+        return $this->withTies;
     }
 }

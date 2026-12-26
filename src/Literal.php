@@ -24,7 +24,7 @@ final readonly class Literal implements ExpressionInterface
      * @internal Construction is restricted to the parser and {@see TrustedSql}. Runtime code
      *           must call {@see TrustedSql::literal()}.
      */
-    public static function fromTrustedSql(string $sql): self
+    public static function fromTrustedSql(string $sql): ExpressionInterface
     {
         if ('' === trim($sql)) {
             throw InvalidArgumentException::forEmptySqlFragment();

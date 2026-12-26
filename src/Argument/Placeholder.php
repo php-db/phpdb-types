@@ -24,7 +24,7 @@ final readonly class Placeholder implements ExpressionInterface
         private int|string $key,
     ) {}
 
-    public static function named(string $name): self
+    public static function named(string $name): ExpressionInterface
     {
         if (1 !== preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name)) {
             throw InvalidArgumentException::forInvalidPlaceholderName($name);
@@ -33,7 +33,7 @@ final readonly class Placeholder implements ExpressionInterface
         return new self($name);
     }
 
-    public static function positional(int $ordinal): self
+    public static function positional(int $ordinal): ExpressionInterface
     {
         if ($ordinal < 0) {
             throw InvalidArgumentException::forInvalidPlaceholderOrdinal($ordinal);

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace PhpDb\Sql;
 
+use Override;
 use PhpDb\Sql\Argument\Identifier;
-use PhpDb\Sql\Argument\Literal as LiteralArgument;
-use PhpDb\Sql\Argument\QualifiedIdentifier;
+use PhpDb\Sql\Argument\LiteralInterface;
 use PhpDb\Sql\Argument\Value;
 use PhpDb\Sql\Exception\InvalidArgumentException;
 use PhpDb\Sql\Predicate\In;
@@ -37,7 +37,7 @@ use function is_string;
  * @api
  * @mago-expect lint:cyclomatic-complexity, lint:kan-defect, lint:too-many-methods
  */
-final readonly class Select implements SqlInterface
+final readonly class Select implements SelectInterface
 {
     /**
      * @param list<array{expression: ExpressionInterface, alias: ?string}> $columns
@@ -45,15 +45,16 @@ final readonly class Select implements SqlInterface
      * @mago-expect lint:excessive-parameter-list
      */
     private function __construct(
-        public array $columns = [],
-        public Identifier|QualifiedIdentifier|TableIdentifierInterface|null $from = null,
-        public ?PredicateInterface $where = null,
-        public array $order = [],
-        public ?FetchFirst $fetchFirst = null,
-        public ?Offset $offset = null,
+        private array $columns = [],
+        private ExpressionInterface|TableIdentifierInterface|null $from = null,
+        private ?PredicateInterface $where = null,
+        private array $order = [],
+        private ?FetchFirst $fetchFirst = null,
+        private ?Offset $offset = null,
     ) {}
 
-    public static function create(): self
+    #[Override]
+    public static function create(): SelectInterface
     {
         return new self();
     }
@@ -202,7 +203,8 @@ final readonly class Select implements SqlInterface
      * @param array<array-key, mixed> $columns list entries are expressions or identifier strings;
      *        a string key is the column alias
      */
-    public function columns(array $columns): self
+    #[Override]
+    public function columns(array $columns): SelectInterface
     {
         return new self(
             columns: self::normalizeColumns($columns),
@@ -214,7 +216,8 @@ final readonly class Select implements SqlInterface
         );
     }
 
-    public function from(Identifier|QualifiedIdentifier|TableIdentifierInterface|string $table): self
+    #[Override]
+    public function from(ExpressionInterface|TableIdentifierInterface|string $table): SelectInterface
     {
         return new self(
             columns: $this->columns,
@@ -226,7 +229,50 @@ final readonly class Select implements SqlInterface
         );
     }
 
-    public function limit(int|LiteralArgument $limit): self
+    /**
+     * @return list<array{expression: ExpressionInterface, alias: ?string}>
+     */
+    #[Override]
+    public function getColumns(): array
+    {
+        return $this->columns;
+    }
+
+    #[Override]
+    public function getFetchFirst(): ?SqlInterface
+    {
+        return $this->fetchFirst;
+    }
+
+    #[Override]
+    public function getFrom(): ExpressionInterface|TableIdentifierInterface|null
+    {
+        return $this->from;
+    }
+
+    #[Override]
+    public function getOffset(): ?SqlInterface
+    {
+        return $this->offset;
+    }
+
+    /**
+     * @return list<array{expression: ExpressionInterface, direction: ?SortDirection}>
+     */
+    #[Override]
+    public function getOrder(): array
+    {
+        return $this->order;
+    }
+
+    #[Override]
+    public function getWhere(): ?PredicateInterface
+    {
+        return $this->where;
+    }
+
+    #[Override]
+    public function limit(int|LiteralInterface $limit): SelectInterface
     {
         return new self(
             columns: $this->columns,
@@ -238,7 +284,8 @@ final readonly class Select implements SqlInterface
         );
     }
 
-    public function offset(int|LiteralArgument $offset): self
+    #[Override]
+    public function offset(int|LiteralInterface $offset): SelectInterface
     {
         return new self(
             columns: $this->columns,
@@ -254,7 +301,8 @@ final readonly class Select implements SqlInterface
      * @param array<array-key, mixed> $order string key mapped to a SortDirection case, or a list
      *        entry that is an expression node or identifier string
      */
-    public function order(array $order): self
+    #[Override]
+    public function order(array $order): SelectInterface
     {
         return new self(
             columns: $this->columns,
@@ -271,7 +319,8 @@ final readonly class Select implements SqlInterface
      *        string keys are identifiers and whose scalar, null, or list values become bound
      *        parameters
      */
-    public function where(PredicateInterface|array $predicate): self
+    #[Override]
+    public function where(PredicateInterface|array $predicate): SelectInterface
     {
         $normalized = self::normalizeWhere($predicate);
         $where      = null === $this->where ? $normalized : PredicateSet::and($this->where, $normalized);

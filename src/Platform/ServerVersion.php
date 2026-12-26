@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PhpDb\Sql\Platform;
 
+use Override;
 use PhpDb\Sql\Exception\InvalidArgumentException;
 
 use function preg_match;
@@ -12,15 +13,16 @@ use function sprintf;
 /**
  * @api
  */
-final readonly class ServerVersion
+final readonly class ServerVersion implements ServerVersionInterface
 {
     private function __construct(
-        public int $major,
-        public int $minor,
-        public int $patch,
+        private int $major,
+        private int $minor,
+        private int $patch,
     ) {}
 
-    public static function fromString(string $version): self
+    #[Override]
+    public static function fromString(string $version): ServerVersionInterface
     {
         $matches = [];
         $matched = preg_match('/^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/', $version, $matches);
@@ -36,6 +38,25 @@ final readonly class ServerVersion
         );
     }
 
+    #[Override]
+    public function getMajor(): int
+    {
+        return $this->major;
+    }
+
+    #[Override]
+    public function getMinor(): int
+    {
+        return $this->minor;
+    }
+
+    #[Override]
+    public function getPatch(): int
+    {
+        return $this->patch;
+    }
+
+    #[Override]
     public function __toString(): string
     {
         return sprintf('%d.%d.%d', $this->major, $this->minor, $this->patch);

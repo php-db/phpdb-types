@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace PhpDb\Sql\Platform;
 
 use Closure;
+use Override;
 use PhpDb\Sql\Argument\Placeholder;
 use PhpDb\Sql\Argument\Value;
 use PhpDb\Sql\Exception\InvalidArgumentException;
+use PhpDb\Sql\ExpressionInterface;
 use PhpDb\Sql\ParameterContainer;
+use PhpDb\Sql\ParameterContainerInterface;
 
 use function array_key_exists;
 use function array_values;
@@ -21,9 +24,15 @@ use function sprintf;
  * placeholder positions from values.
  *
  * @api
+ * @mago-expect lint:cyclomatic-complexity
  */
-final class CompileContext
+final class CompileContext implements CompileContextInterface
 {
+    /**
+     * @var Closure(int): string
+     */
+    private readonly Closure $placeholderFormatter;
+
     /**
      * @var list<Value>
      */
@@ -52,15 +61,15 @@ final class CompileContext
     private int $emittedPlaceholders = 0;
 
     /**
-     * @param int $maxParameters platform placeholder limit from {@see Capabilities::maxParameters()}
-     * @param Closure(int): string $placeholderFormatter receives the one-based slot position and
+     * @param int $maxParameters platform placeholder limit from {@see CapabilitiesInterface::maxParameters()}
+     * @param callable(int): string $placeholderFormatter receives the one-based slot position and
      *        returns the platform placeholder token
      * @param list<Value> $positionalBindings values for `?` markers in ordinal order
      * @param array<string, Value> $namedBindings values for `:name` markers keyed by name
      */
     public function __construct(
         private readonly int $maxParameters,
-        private readonly Closure $placeholderFormatter,
+        callable $placeholderFormatter,
         array $positionalBindings = [],
         array $namedBindings = [],
     ) {
@@ -68,13 +77,15 @@ final class CompileContext
             throw InvalidArgumentException::forInvalidMaxParameters($maxParameters);
         }
 
-        $this->positionalBindings = array_values($positionalBindings);
-        $this->namedBindings      = $namedBindings;
+        $this->placeholderFormatter = Closure::fromCallable($placeholderFormatter);
+        $this->positionalBindings   = array_values($positionalBindings);
+        $this->namedBindings        = $namedBindings;
     }
 
     /**
      * Collects a bound runtime value as the next parameter.
      */
+    #[Override]
     public function addParameter(Value $value): void
     {
         $this->parameters[] = $value;
@@ -88,8 +99,13 @@ final class CompileContext
      * Resolves a parsed placeholder marker against the bound values, collects the bound value, and
      * returns the platform placeholder token. Repeated named markers each consume a slot.
      */
-    public function bindPlaceholder(Placeholder $placeholder): string
+    #[Override]
+    public function bindPlaceholder(ExpressionInterface $placeholder): string
     {
+        if (! $placeholder instanceof Placeholder) {
+            throw InvalidArgumentException::forUnsupportedNode($placeholder::class);
+        }
+
         $value = $this->bindingFor($placeholder);
 
         return $this->placeholderFor($value);
@@ -98,6 +114,7 @@ final class CompileContext
     /**
      * Allocates the next platform placeholder slot and returns its token.
      */
+    #[Override]
     public function nextPlaceholder(): string
     {
         $this->emittedPlaceholders++;
@@ -117,7 +134,8 @@ final class CompileContext
      * placeholders equals the number of collected parameters and that every provided binding was
      * used.
      */
-    public function parameterContainer(): ParameterContainer
+    #[Override]
+    public function parameterContainer(): ParameterContainerInterface
     {
         if (count($this->parameters) !== $this->emittedPlaceholders) {
             throw InvalidArgumentException::forPlaceholderCountMismatch(
@@ -134,6 +152,7 @@ final class CompileContext
     /**
      * Emits the placeholder token for a bound value and collects the value in the same step.
      */
+    #[Override]
     public function placeholderFor(Value $value): string
     {
         $this->addParameter($value);

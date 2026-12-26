@@ -12,12 +12,12 @@ namespace PhpDb\Sql;
  */
 final class TrustedSql
 {
-    public static function expression(string $sql): Expression
+    public static function expression(string $sql): ExpressionInterface
     {
         return Expression::fromTrustedSql($sql);
     }
 
-    public static function literal(string $sql): Literal
+    public static function literal(string $sql): ExpressionInterface
     {
         return Literal::fromTrustedSql($sql);
     }

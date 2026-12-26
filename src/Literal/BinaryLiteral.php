@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace PhpDb\Sql\Literal;
 
+use Override;
 use PhpDb\Sql\Exception\InvalidArgumentException;
-use PhpDb\Sql\ExpressionInterface;
 
 use function preg_match;
 
@@ -15,7 +15,7 @@ use function preg_match;
  *
  * @api
  */
-final readonly class BinaryLiteral implements ExpressionInterface
+final readonly class BinaryLiteral implements LiteralInterface
 {
     private function __construct(
         private string $hexDigits,
@@ -24,7 +24,7 @@ final readonly class BinaryLiteral implements ExpressionInterface
     /**
      * @internal Created by the parser from trusted SQL text.
      */
-    public static function fromSql(string $hexDigits): self
+    public static function fromSql(string $hexDigits): LiteralInterface
     {
         if (1 !== preg_match('/^(?:[0-9A-Fa-f]{2})*$/', $hexDigits)) {
             throw InvalidArgumentException::forInvalidBinaryLiteral($hexDigits);
@@ -34,6 +34,12 @@ final readonly class BinaryLiteral implements ExpressionInterface
     }
 
     public function getHexDigits(): string
+    {
+        return $this->hexDigits;
+    }
+
+    #[Override]
+    public function getValue(): mixed
     {
         return $this->hexDigits;
     }

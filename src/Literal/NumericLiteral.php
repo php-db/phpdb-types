@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace PhpDb\Sql\Literal;
 
+use Override;
 use PhpDb\Sql\Exception\InvalidArgumentException;
-use PhpDb\Sql\ExpressionInterface;
 
 use function preg_match;
 
@@ -15,7 +15,7 @@ use function preg_match;
  *
  * @api
  */
-final readonly class NumericLiteral implements ExpressionInterface
+final readonly class NumericLiteral implements LiteralInterface
 {
     private function __construct(
         private string $digits,
@@ -24,7 +24,7 @@ final readonly class NumericLiteral implements ExpressionInterface
     /**
      * @internal Created by the parser from trusted SQL text.
      */
-    public static function fromSql(string $digits): self
+    public static function fromSql(string $digits): LiteralInterface
     {
         if (1 !== preg_match('/^[+-]?\d+(?:_\d+)*(?:\.\d+(?:_\d+)*)?(?:[eE][+-]?\d+)?$/', $digits)) {
             throw InvalidArgumentException::forInvalidNumericLiteral($digits);
@@ -34,6 +34,12 @@ final readonly class NumericLiteral implements ExpressionInterface
     }
 
     public function getDigits(): string
+    {
+        return $this->digits;
+    }
+
+    #[Override]
+    public function getValue(): mixed
     {
         return $this->digits;
     }

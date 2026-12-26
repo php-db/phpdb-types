@@ -15,11 +15,11 @@ use Override;
 final class Platform extends AbstractPlatform
 {
     public function __construct(
-        private readonly Capabilities $capabilities,
+        private readonly CapabilitiesInterface $capabilities,
     ) {}
 
     #[Override]
-    public function getCapabilities(): Capabilities
+    public function getCapabilities(): CapabilitiesInterface
     {
         return $this->capabilities;
     }

@@ -36,12 +36,12 @@ final readonly class PredicateSet implements PredicateInterface
         $this->predicates = array_values($predicates);
     }
 
-    public static function and(PredicateInterface ...$predicates): self
+    public static function and(PredicateInterface ...$predicates): PredicateInterface
     {
         return new self(self::AND, ...$predicates);
     }
 
-    public static function or(PredicateInterface ...$predicates): self
+    public static function or(PredicateInterface ...$predicates): PredicateInterface
     {
         return new self(self::OR, ...$predicates);
     }

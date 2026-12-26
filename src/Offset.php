@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace PhpDb\Sql;
 
-use PhpDb\Sql\Argument\Literal;
+use PhpDb\Sql\Argument\LiteralInterface;
 use PhpDb\Sql\Exception\InvalidArgumentException;
 
 use function is_int;
@@ -18,10 +18,15 @@ use function is_int;
 final readonly class Offset implements SqlInterface
 {
     public function __construct(
-        public int|Literal $count,
+        private int|LiteralInterface $count,
     ) {
         if (is_int($count) && $count < 0) {
             throw InvalidArgumentException::forNegativeOffset($count);
         }
+    }
+
+    public function getCount(): int|LiteralInterface
+    {
+        return $this->count;
     }
 }

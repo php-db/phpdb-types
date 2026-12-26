@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace PhpDb\Sql\Literal;
 
-use PhpDb\Sql\ExpressionInterface;
+use Override;
 
 /**
  * A `TIME '...'` literal from trusted SQL text, stored as its time string content.
  *
  * @api
  */
-final readonly class TimeLiteral implements ExpressionInterface
+final readonly class TimeLiteral implements LiteralInterface
 {
     private function __construct(
         private string $value,
@@ -20,11 +20,12 @@ final readonly class TimeLiteral implements ExpressionInterface
     /**
      * @internal Created by the parser from trusted SQL text.
      */
-    public static function fromSql(string $value): self
+    public static function fromSql(string $value): LiteralInterface
     {
         return new self($value);
     }
 
+    #[Override]
     public function getValue(): string
     {
         return $this->value;

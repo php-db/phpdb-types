@@ -23,8 +23,8 @@ final class ValueTest extends TestCase
             type: ParameterType::DateTime,
         );
 
-        static::assertInstanceOf(DateTimeImmutable::class, $value->value);
-        static::assertSame(ParameterType::DateTime, $value->type);
+        static::assertInstanceOf(DateTimeImmutable::class, $value->getValue());
+        static::assertSame(ParameterType::DateTime, $value->getType());
     }
 
     #[Test]
@@ -39,9 +39,9 @@ final class ValueTest extends TestCase
             new Value("O'Brien"),
         ];
 
-        static::assertSame('SELECT 1; DROP TABLE users', $values[0]->value);
-        static::assertNull($values[0]->type);
-        static::assertSame($object, $values[1]->value);
-        static::assertSame("O'Brien", $values[2]->value);
+        static::assertSame('SELECT 1; DROP TABLE users', $values[0]->getValue());
+        static::assertNull($values[0]->getType());
+        static::assertSame($object, $values[1]->getValue());
+        static::assertSame("O'Brien", $values[2]->getValue());
     }
 }

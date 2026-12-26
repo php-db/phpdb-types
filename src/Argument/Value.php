@@ -13,7 +13,17 @@ use PhpDb\Sql\ParameterType;
 final readonly class Value implements ExpressionInterface
 {
     public function __construct(
-        public mixed $value,
-        public ?ParameterType $type = null,
+        private mixed $value,
+        private ?ParameterType $type = null,
     ) {}
+
+    public function getType(): ?ParameterType
+    {
+        return $this->type;
+    }
+
+    public function getValue(): mixed
+    {
+        return $this->value;
+    }
 }

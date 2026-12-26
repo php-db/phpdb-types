@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace PhpDb\Sql\Argument;
 
+use Override;
 use PhpDb\Sql\Exception\InvalidArgumentException;
-use PhpDb\Sql\ExpressionInterface;
 
 use function preg_match;
 
@@ -15,28 +15,32 @@ use function preg_match;
  *
  * @api
  */
-final readonly class Literal implements ExpressionInterface
+final readonly class Literal implements LiteralInterface
 {
     private function __construct(
         private int|bool|string|null $value,
     ) {}
 
-    public static function fromBool(bool $value): self
+    #[Override]
+    public static function fromBool(bool $value): LiteralInterface
     {
         return new self($value);
     }
 
-    public static function fromInt(int $value): self
+    #[Override]
+    public static function fromInt(int $value): LiteralInterface
     {
         return new self($value);
     }
 
-    public static function fromNull(): self
+    #[Override]
+    public static function fromNull(): LiteralInterface
     {
         return new self(null);
     }
 
-    public static function fromValidatedNumeric(string $digits): self
+    #[Override]
+    public static function fromValidatedNumeric(string $digits): LiteralInterface
     {
         if (1 !== preg_match('/^[+-]?[0-9]+(\.[0-9]+)?$/', $digits)) {
             throw InvalidArgumentException::forInvalidValidatedNumeric($digits);
@@ -45,6 +49,7 @@ final readonly class Literal implements ExpressionInterface
         return new self($digits);
     }
 
+    #[Override]
     public function getValue(): int|bool|string|null
     {
         return $this->value;

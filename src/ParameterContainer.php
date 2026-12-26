@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace PhpDb\Sql;
 
 use ArrayIterator;
-use Countable;
-use IteratorAggregate;
 use Override;
 use PhpDb\Sql\Argument\Value;
 use Traversable;
@@ -16,10 +14,8 @@ use function count;
 
 /**
  * @api
- *
- * @implements IteratorAggregate<int, Value>
  */
-final readonly class ParameterContainer implements Countable, IteratorAggregate
+final readonly class ParameterContainer implements ParameterContainerInterface
 {
     /**
      * @var list<Value>
@@ -49,6 +45,7 @@ final readonly class ParameterContainer implements Countable, IteratorAggregate
     /**
      * @return list<Value>
      */
+    #[Override]
     public function toArray(): array
     {
         return $this->values;

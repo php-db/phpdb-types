@@ -38,9 +38,9 @@ final class ServerVersionTest extends TestCase
     {
         $version = ServerVersion::fromString('8.3.12');
 
-        static::assertSame(8, $version->major);
-        static::assertSame(3, $version->minor);
-        static::assertSame(12, $version->patch);
+        static::assertSame(8, $version->getMajor());
+        static::assertSame(3, $version->getMinor());
+        static::assertSame(12, $version->getPatch());
         static::assertSame('8.3.12', (string) $version);
     }
 

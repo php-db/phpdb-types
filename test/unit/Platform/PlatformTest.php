@@ -65,7 +65,7 @@ final class PlatformTest extends TestCase
         );
         $values = $compiled->getParameterContainer()->toArray();
         static::assertCount(1, $values);
-        static::assertSame('active', $values[0]->value);
+        static::assertSame('active', $values[0]->getValue());
     }
 
     #[Test]
@@ -167,7 +167,10 @@ final class PlatformTest extends TestCase
         );
         static::assertSame(
             [1, 'x', 10, 20, 30],
-            array_map(static fn(Value $value): mixed => $value->value, $compiled->getParameterContainer()->toArray()),
+            array_map(
+                static fn(Value $value): mixed => $value->getValue(),
+                $compiled->getParameterContainer()->toArray(),
+            ),
         );
     }
 

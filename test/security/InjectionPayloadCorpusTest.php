@@ -84,7 +84,7 @@ final class InjectionPayloadCorpusTest extends TestCase
             static::assertSame(
                 [$payload, $payload, 'x@example.com'],
                 array_map(
-                    static fn(Value $value): mixed => $value->value,
+                    static fn(Value $value): mixed => $value->getValue(),
                     $compiled->getParameterContainer()->toArray(),
                 ),
             );

@@ -12,10 +12,10 @@ use PhpDb\Sql\Exception\InvalidArgumentException;
 final readonly class SourceSpan
 {
     public function __construct(
-        public int $startLine,
-        public int $startColumn,
-        public int $endLine,
-        public int $endColumn,
+        private int $startLine,
+        private int $startColumn,
+        private int $endLine,
+        private int $endColumn,
     ) {
         $startsBeforeOrigin = $startLine < 1 || $startColumn < 1;
         $endsBeforeStart =
@@ -31,5 +31,25 @@ final readonly class SourceSpan
                 endColumn: $endColumn,
             );
         }
+    }
+
+    public function getEndColumn(): int
+    {
+        return $this->endColumn;
+    }
+
+    public function getEndLine(): int
+    {
+        return $this->endLine;
+    }
+
+    public function getStartColumn(): int
+    {
+        return $this->startColumn;
+    }
+
+    public function getStartLine(): int
+    {
+        return $this->startLine;
     }
 }

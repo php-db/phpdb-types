@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace PhpDb\Sql\Literal;
 
+use Override;
 use PhpDb\Sql\Exception\InvalidArgumentException;
-use PhpDb\Sql\ExpressionInterface;
 
 use function preg_match;
 
@@ -14,7 +14,7 @@ use function preg_match;
  *
  * @api
  */
-final readonly class IntervalLiteral implements ExpressionInterface
+final readonly class IntervalLiteral implements LiteralInterface
 {
     private const string QUALIFIER_PATTERN = '/^(?:YEAR|MONTH|DAY|HOUR|MINUTE|SECOND)(?: TO (?:YEAR|MONTH|DAY|HOUR|MINUTE|SECOND))?$/';
 
@@ -27,7 +27,7 @@ final readonly class IntervalLiteral implements ExpressionInterface
     /**
      * @internal Created by the parser from trusted SQL text.
      */
-    public static function fromSql(string $value, string $qualifier, ?int $precision = null): self
+    public static function fromSql(string $value, string $qualifier, ?int $precision = null): LiteralInterface
     {
         if (1 !== preg_match(self::QUALIFIER_PATTERN, $qualifier)) {
             throw InvalidArgumentException::forInvalidIntervalQualifier($qualifier);
@@ -50,6 +50,7 @@ final readonly class IntervalLiteral implements ExpressionInterface
         return $this->qualifier;
     }
 
+    #[Override]
     public function getValue(): string
     {
         return $this->value;

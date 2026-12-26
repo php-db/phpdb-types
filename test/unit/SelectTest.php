@@ -8,6 +8,8 @@ use PhpDb\Sql\Argument\Identifier;
 use PhpDb\Sql\Argument\Literal;
 use PhpDb\Sql\Argument\Value;
 use PhpDb\Sql\Exception\InvalidArgumentException;
+use PhpDb\Sql\FetchFirst;
+use PhpDb\Sql\Offset;
 use PhpDb\Sql\Predicate\In;
 use PhpDb\Sql\Predicate\IsNull;
 use PhpDb\Sql\Predicate\Operator;
@@ -26,10 +28,10 @@ final class SelectTest extends TestCase
     #[Test]
     public function itAcceptsAValidatedNumericLiteralLimit(): void
     {
-        static::assertSame(
-            '10',
-            Select::create()->limit(Literal::fromValidatedNumeric('10'))->fetchFirst?->count->getValue(),
-        );
+        $fetchFirst = Select::create()->limit(Literal::fromValidatedNumeric('10'))->getFetchFirst();
+
+        static::assertInstanceOf(FetchFirst::class, $fetchFirst);
+        static::assertSame('10', $fetchFirst->getCount()->getValue());
     }
 
     #[Test]
@@ -42,11 +44,11 @@ final class SelectTest extends TestCase
             'email',
         ]);
 
-        static::assertCount(4, $select->order);
-        static::assertSame(SortDirection::Ascending, $select->order[0]['direction']);
-        static::assertSame(SortDirection::Descending, $select->order[1]['direction']);
-        static::assertNull($select->order[2]['direction']);
-        static::assertSame('email', $select->order[3]['expression']->getName());
+        static::assertCount(4, $select->getOrder());
+        static::assertSame(SortDirection::Ascending, $select->getOrder()[0]['direction']);
+        static::assertSame(SortDirection::Descending, $select->getOrder()[1]['direction']);
+        static::assertNull($select->getOrder()[2]['direction']);
+        static::assertSame('email', $select->getOrder()[3]['expression']->getName());
     }
 
     #[Test]
@@ -55,19 +57,23 @@ final class SelectTest extends TestCase
         $first  = Select::create()->where(['a' => 1]);
         $second = $first->where(['b' => 2]);
 
-        static::assertInstanceOf(Operator::class, $first->where);
-        static::assertInstanceOf(PredicateSet::class, $second->where);
-        static::assertSame('AND', $second->where->getCombinator());
-        static::assertCount(2, $second->where->getPredicates());
+        static::assertInstanceOf(Operator::class, $first->getWhere());
+        static::assertInstanceOf(PredicateSet::class, $second->getWhere());
+        static::assertSame('AND', $second->getWhere()->getCombinator());
+        static::assertCount(2, $second->getWhere()->getPredicates());
     }
 
     #[Test]
     public function itLowersLimitAndOffsetToStandardClauses(): void
     {
-        $select = Select::create()->limit(10)->offset(20);
+        $select     = Select::create()->limit(10)->offset(20);
+        $fetchFirst = $select->getFetchFirst();
+        $offset     = $select->getOffset();
 
-        static::assertSame(10, $select->fetchFirst?->count);
-        static::assertSame(20, $select->offset?->count);
+        static::assertInstanceOf(FetchFirst::class, $fetchFirst);
+        static::assertInstanceOf(Offset::class, $offset);
+        static::assertSame(10, $fetchFirst->getCount());
+        static::assertSame(20, $offset->getCount());
     }
 
     #[Test]
@@ -125,10 +131,10 @@ final class SelectTest extends TestCase
         $withWhere   = $withFrom->where(['status' => 'active']);
 
         static::assertNotSame($base, $withColumns);
-        static::assertSame([], $base->columns);
-        static::assertNull($base->from);
-        static::assertNull($withFrom->where);
-        static::assertInstanceOf(Operator::class, $withWhere->where);
+        static::assertSame([], $base->getColumns());
+        static::assertNull($base->getFrom());
+        static::assertNull($withFrom->getWhere());
+        static::assertInstanceOf(Operator::class, $withWhere->getWhere());
     }
 
     #[Test]
@@ -141,12 +147,12 @@ final class SelectTest extends TestCase
             '*',
         ]);
 
-        static::assertSame('id', $select->columns[0]['expression']->getName());
-        static::assertNull($select->columns[0]['alias']);
-        static::assertSame('name', $select->columns[1]['expression']->getName());
-        static::assertSame('display', $select->columns[1]['alias']);
-        static::assertSame('total', $select->columns[2]['alias']);
-        static::assertInstanceOf(Wildcard::class, $select->columns[3]['expression']);
+        static::assertSame('id', $select->getColumns()[0]['expression']->getName());
+        static::assertNull($select->getColumns()[0]['alias']);
+        static::assertSame('name', $select->getColumns()[1]['expression']->getName());
+        static::assertSame('display', $select->getColumns()[1]['alias']);
+        static::assertSame('total', $select->getColumns()[2]['alias']);
+        static::assertInstanceOf(Wildcard::class, $select->getColumns()[3]['expression']);
     }
 
     #[Test]
@@ -154,8 +160,8 @@ final class SelectTest extends TestCase
     {
         $select = Select::create()->where(['status' => 'active', 'deleted_at' => null, 'id' => [1, 2]]);
 
-        static::assertInstanceOf(PredicateSet::class, $select->where);
-        $predicates = $select->where->getPredicates();
+        static::assertInstanceOf(PredicateSet::class, $select->getWhere());
+        $predicates = $select->getWhere()->getPredicates();
 
         static::assertInstanceOf(Operator::class, $predicates[0]);
         static::assertInstanceOf(Value::class, $predicates[0]->getRight());
