@@ -53,7 +53,7 @@ Historical names are retained at the root.
 | Base platform | `PhpDb\Sql\Platform\AbstractPlatform` | standard SQL:2023 renderer |
 | Platform decorator | `PhpDb\Sql\Platform\PlatformDecoratorInterface` | true decorator wrapping a platform |
 | Compiled output | `PhpDb\Sql\CompiledStatement` | replaces the string plus side-channel quoting of `getSqlString()` |
-| Driver platform | `PhpDb\Mysql\Sql\Platform`, `PhpDb\Pgsql\Sql\Platform`, `PhpDb\Sqlite\Sql\Platform` | same class names in the driver packages |
+| Driver platform | `PhpDb\Mysql\Sql\Platform`, `PhpDb\Pgsql\Sql\Platform`, `PhpDb\Sqlite\Sql\Platform` | each driver package owns its own root namespace: `phpdb-mysql` is `PhpDb\Mysql\*`, `phpdb-pgsql` is `PhpDb\Pgsql\*`, `phpdb-sqlite` is `PhpDb\Sqlite\*` |
 | Parser entry points | `PhpDb\Sql\StatementParser`, `PhpDb\Sql\ExpressionParser`, `PhpDb\Sql\Lexer` | new classes at the root |
 
 `CompiledStatement` is deliberately not `PreparedStatement`. A prepared statement in PhpDb is the
@@ -201,20 +201,32 @@ line (PostgreSQL 15 for `NULLS NOT DISTINCT`, 16 for `ANY_VALUE` and underscore 
 
 ## 6. Driver package contract
 
-Each driver package (`phpdb-mysql`, `phpdb-pgsql`, `phpdb-sqlite`) supplies:
+Each driver package owns its own root namespace: `phpdb-mysql` maps to `PhpDb\Mysql\*`,
+`phpdb-pgsql` maps to `PhpDb\Pgsql\*`, and `phpdb-sqlite` maps to `PhpDb\Sqlite\*`. Shared
+contracts live only in `PhpDb\Sql\*`; a driver package never declares a class under another
+driver's namespace.
 
-1. `src/Sql/Platform.php`: extends `PhpDb\Sql\Platform\AbstractPlatform`, implements the
+Each driver package (`phpdb-mysql`, `phpdb-pgsql`, `phpdb-sqlite`) supplies, in its own namespace:
+
+1. `src/Sql/Platform.php`: `PhpDb\Mysql\Sql\Platform`, `PhpDb\Pgsql\Sql\Platform`, or
+   `PhpDb\Sqlite\Sql\Platform`; extends `PhpDb\Sql\Platform\AbstractPlatform`, implements the
    driver emitter overrides and composes the decorator chain.
-2. `src/Sql/Capabilities.php`: `forVersion(ServerVersion)` returning the supported `SqlFeature` set.
-3. `src/Sql/Platform/` (or `src/Sql/Rewriter/`): AST rewriters for that driver, for example
-   `FetchFirstToLimit`, `OffsetWithoutLimit`, boolean literal handling, type normalisation.
-4. `src/Sql/ParameterTypeMap.php`: maps parser parameter types to driver bind types.
-5. `src/Container/SqlPlatformFactory.php`: builds a platform for one adapter's driver instance and
-   its detected or configured `ServerVersion`.
-6. A `ConfigProvider` entry registering the driver's platform factory so the adapter abstract
-   factory can build the platform for each adapter's driver. Driver packages do not register a
-   global `PhpDb\Sql\Platform\PlatformInterface::class` alias; named adapters may use different
-   drivers or server versions in the same container (section 7).
+2. `src/Sql/Capabilities.php`: `PhpDb\<Driver>\Sql\Capabilities` with `forVersion(ServerVersion)`
+   returning the supported `SqlFeature` set.
+3. `src/Sql/Rewriter/`: AST rewriters for that driver, for example
+   `PhpDb\Mysql\Sql\Rewriter\FetchFirstToLimit`, `OffsetWithoutLimit`, boolean literal handling,
+   type normalisation.
+4. `src/Sql/ParameterTypeMap.php`: `PhpDb\<Driver>\Sql\ParameterTypeMap` maps parser parameter
+   types to driver bind types.
+5. `src/Container/SqlPlatformFactory.php`: `PhpDb\Mysql\Container\SqlPlatformFactory`,
+   `PhpDb\Pgsql\Container\SqlPlatformFactory`, or `PhpDb\Sqlite\Container\SqlPlatformFactory`;
+   builds a platform for one adapter's driver instance and its detected or configured
+   `ServerVersion`.
+6. A `PhpDb\Mysql\ConfigProvider`, `PhpDb\Pgsql\ConfigProvider`, or `PhpDb\Sqlite\ConfigProvider`
+   entry registering the driver's platform factory so the adapter abstract factory can build the
+   platform for each adapter's driver. Driver packages do not register a global
+   `PhpDb\Sql\Platform\PlatformInterface::class` alias; named adapters may use different drivers
+   or server versions in the same container (section 7).
 
 Driver packages do not define value-quoting methods for the parser path and do not touch raw SQL
 nodes.
@@ -255,9 +267,10 @@ return [
 ```
 
 - Each named adapter owns its platform instance. The abstract factory resolves the platform for
-  the adapter it is building through the driver package's `SqlPlatformFactory`, using that
-  adapter's driver and `ServerVersion`. Two named adapters can therefore use different drivers or
-  server versions and each gets the matching platform and capability set.
+  the adapter it is building through the driver package's factory (`PhpDb\Mysql\Container\SqlPlatformFactory`,
+  `PhpDb\Pgsql\Container\SqlPlatformFactory`, or `PhpDb\Sqlite\Container\SqlPlatformFactory`),
+  using that adapter's driver and `ServerVersion`. Two named adapters can therefore use different
+  drivers or server versions and each gets the matching platform and capability set.
 - There is no platform `getName()` and no platform-name lookup. The named adapter's service name is
   the identity. A consumer that splits read and write paths, such as webware message bus handlers,
   resolves the named adapter service it needs (`ReadAdapter` or `WriteAdapter`) at composition
@@ -300,7 +313,7 @@ migrates into `php-db/phpdb` branch `2.0.x` with git history preserved.
 | `PhpDb\Sql\Ddl\*` | `PhpDb\Sql\Ddl\*` AST nodes rendered by platforms |
 | `PhpDb\Sql\Platform\*` | `PhpDb\Sql\Platform\*` strategy and true decorators; driver platforms live in driver packages; `PlatformInterface::getName()` is removed |
 | `PhpDb\Sql\Sql::prepareStatementForSqlObject()` | `PlatformInterface::compile()` returns `CompiledStatement`; the driver `prepare()` consumes it |
-| `PhpDb\Container\AbstractAdapterInterfaceFactory` | retained for named adapters; each named adapter resolves its own driver and platform through the driver package's `SqlPlatformFactory` |
+| `PhpDb\Container\AbstractAdapterInterfaceFactory` | retained for named adapters; each named adapter resolves its own driver and platform through `PhpDb\<Driver>\Container\SqlPlatformFactory` |
 
 `phpdb-sql92` is not migrated and is not part of the 2.x/3.x line.
 

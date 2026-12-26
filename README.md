@@ -27,6 +27,8 @@ repository is not the final home.
 - Platform strategy: `PhpDb\Sql\Platform\PlatformInterface` (`getCapabilities()` and `compile()`,
   deliberately no `getName()`), implemented in each driver package as `PhpDb\Mysql\Sql\Platform`,
   `PhpDb\Pgsql\Sql\Platform`, and `PhpDb\Sqlite\Sql\Platform`.
+- Driver packages own their root namespaces: `phpdb-mysql` is `PhpDb\Mysql\*`, `phpdb-pgsql` is
+  `PhpDb\Pgsql\*`, `phpdb-sqlite` is `PhpDb\Sqlite\*`.
 - Named adapters (`ReadAdapter`, `WriteAdapter`) remain the only named entry point, provided by
   phpdb's adapter abstract factory; each named adapter owns its driver and platform.
 - Security invariant: no PHP value can reach compiled SQL text. Runtime values are always bound

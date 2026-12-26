@@ -40,10 +40,13 @@ to that document.
   parsed back.
 - **REQ-004**: Compilation output is `CompiledStatement`, carrying SQL text with placeholders and a
   positional `ParameterContainer`. The new adapter path prepares and executes it.
-- **REQ-005**: Driver packages `phpdb-mysql`, `phpdb-pgsql`, and `phpdb-sqlite` each supply
-  `PhpDb\<Driver>\Sql\Platform`, capabilities, rewriters, and a `SqlPlatformFactory` registered in
-  `ConfigProvider` so phpdb resolves a platform per adapter. Driver packages do not register a
-  global `PhpDb\Sql\Platform\PlatformInterface::class` alias.
+- **REQ-005**: Driver packages each own their root namespace: `phpdb-mysql` supplies
+  `PhpDb\Mysql\*`, `phpdb-pgsql` supplies `PhpDb\Pgsql\*`, and `phpdb-sqlite` supplies
+  `PhpDb\Sqlite\*`. Each supplies `PhpDb\<Driver>\Sql\Platform`, `PhpDb\<Driver>\Sql\Capabilities`,
+  rewriters, and `PhpDb\<Driver>\Container\SqlPlatformFactory` registered in
+  `PhpDb\<Driver>\ConfigProvider` so phpdb resolves a platform per adapter. Driver packages do
+  not register a global `PhpDb\Sql\Platform\PlatformInterface::class` alias. Shared contracts live
+  only in `PhpDb\Sql\*`.
 - **REQ-006**: During R&D the package has no runtime dependency on `php-db/phpdb` or on any driver
   package. It is a standalone viability prototype; final package layout and integration are
   decided at migration into the phpdb `2.0.x` branch.
@@ -63,8 +66,8 @@ to that document.
 - **REQ-011**: Named adapters are supported in 2.0 through the retained
   `PhpDb\Container\AbstractAdapterInterfaceFactory` registered in `PhpDb\ConfigProvider` under
   `abstract_factories`, with entries under `PhpDb\ConfigProvider::NAMED_ADAPTER_KEY` (`adapters`).
-  Each named adapter builds its own driver and its own platform, resolved through the driver
-  package's `SqlPlatformFactory` for that adapter's driver and `ServerVersion`. This is the
+  Each named adapter builds its own driver and its own platform, resolved through
+  `PhpDb\<Driver>\Container\SqlPlatformFactory` for that adapter's driver and `ServerVersion`. This is the
   supported mechanism for splitting read and write adapters, including use from webware message
   bus handlers that resolve `ReadAdapter` and `WriteAdapter` by service name.
 - **REQ-012**: `PhpDb\Sql\Platform\PlatformInterface` has no `getName()` and no platform class
@@ -185,9 +188,9 @@ to that document.
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
-| TASK-029 | In `phpdb-mysql`, create `src/Sql/Platform.php` extending `PhpDb\Sql\Platform\AbstractPlatform` with backtick identifier quoting, `?` placeholders, MySQL type spellings, and MySQL function names. Create `src/Sql/Capabilities.php` keyed by `ServerVersion`, `src/Sql/Rewriter/FetchFirstToLimit.php`, `src/Sql/Rewriter/OffsetWithoutLimit.php`, `src/Sql/ParameterTypeMap.php`, and `src/Container/SqlPlatformFactory.php`; register the factory in `ConfigProvider` for per-adapter platform resolution (no `PlatformInterface::class` alias). | | |
-| TASK-030 | In `phpdb-pgsql`, create `src/Sql/Platform.php` with double-quote identifier quoting, `?` placeholders, PostgreSQL type spellings, and PostgreSQL function names; `src/Sql/Capabilities.php` keyed by version with `NULLS NOT DISTINCT` from 15, `ANY_VALUE` and underscore literals from 16; and the `SqlPlatformFactory` and `ConfigProvider` registration for per-adapter resolution. | | |
-| TASK-031 | In `phpdb-sqlite`, create `src/Sql/Platform.php` with double-quote identifier quoting, `?` placeholders, SQLite type affinity mapping, and SQLite function names; `src/Sql/Capabilities.php` reflecting the SQLite column of the research matrix; and the `SqlPlatformFactory` and `ConfigProvider` registration for per-adapter resolution. | | |
+| TASK-029 | In `phpdb-mysql`, which owns `PhpDb\Mysql\*`, create `PhpDb\Mysql\Sql\Platform` extending `PhpDb\Sql\Platform\AbstractPlatform` with backtick identifier quoting, `?` placeholders, MySQL type spellings, and MySQL function names. Create `PhpDb\Mysql\Sql\Capabilities` keyed by `ServerVersion`, `PhpDb\Mysql\Sql\Rewriter\FetchFirstToLimit`, `PhpDb\Mysql\Sql\Rewriter\OffsetWithoutLimit`, `PhpDb\Mysql\Sql\ParameterTypeMap`, and `PhpDb\Mysql\Container\SqlPlatformFactory`; register the factory in `PhpDb\Mysql\ConfigProvider` for per-adapter platform resolution (no `PlatformInterface::class` alias). | | |
+| TASK-030 | In `phpdb-pgsql`, which owns `PhpDb\Pgsql\*`, create `PhpDb\Pgsql\Sql\Platform` with double-quote identifier quoting, `?` placeholders, PostgreSQL type spellings, and PostgreSQL function names; `PhpDb\Pgsql\Sql\Capabilities` keyed by version with `NULLS NOT DISTINCT` from 15, `ANY_VALUE` and underscore literals from 16; and `PhpDb\Pgsql\Container\SqlPlatformFactory` registered in `PhpDb\Pgsql\ConfigProvider` for per-adapter resolution. | | |
+| TASK-031 | In `phpdb-sqlite`, which owns `PhpDb\Sqlite\*`, create `PhpDb\Sqlite\Sql\Platform` with double-quote identifier quoting, `?` placeholders, SQLite type affinity mapping, and SQLite function names; `PhpDb\Sqlite\Sql\Capabilities` reflecting the SQLite column of the research matrix; and `PhpDb\Sqlite\Container\SqlPlatformFactory` registered in `PhpDb\Sqlite\ConfigProvider` for per-adapter resolution. | | |
 | TASK-032 | Add per-driver unit tests in each driver package under `test/unit/Sql/PlatformTest.php`, `test/unit/Sql/CapabilitiesTest.php`, `test/unit/Sql/RewriterTest.php`, and `test/unit/Container/SqlPlatformFactoryTest.php` asserting the factory builds a platform for a driver instance and `ServerVersion`. Add a shared data provider in phpdb-parser `test/unit/Platform/CapabilityMatrixTest.php` asserting the Feature x Platform expectations from the research matrix. | | |
 
 ### Implementation Phase 7
@@ -213,8 +216,8 @@ to that document.
 | TASK-038 | Review `docs/viability.md` with the owner. Proceed only when every requirement row passes and the owner approves migration. Record the approval date in `docs/viability.md`. | | |
 | TASK-039 | Create branch `2.0.x` in `php-db/phpdb` from the `0.6.x` default branch. Record the base commit hash in `docs/viability.md`. | | |
 | TASK-040 | Import the `phpdb-parser` history into the `phpdb` `2.0.x` branch with a history-preserving method: a `git subtree` merge of the R&D repository or an equivalent merge commit that retains the R&D commit ancestry. Record the exact procedure and resulting merge commit hash in `docs/viability.md`. | | |
-| TASK-041 | In `phpdb` branch `2.0.x`, move the parser source to its final paths, update `composer.json` autoload and scripts, remove the old `PhpDb\Sql\*` classes and old platform decorators, update adapters and core execution to consume `CompiledStatement`, and update driver packages to register their `SqlPlatformFactory` with `ConfigProvider`. Remove any `getName()` from platform interfaces and classes. | | |
-| TASK-042 | In `phpdb` branch `2.0.x`, retain and adapt named adapter support: `PhpDb\Container\AbstractAdapterInterfaceFactory` registered under `abstract_factories` in `PhpDb\ConfigProvider`, config entries under `PhpDb\ConfigProvider::NAMED_ADAPTER_KEY` (`adapters`). Each named adapter builds its own driver and platform through the driver package's `SqlPlatformFactory`, with no global `PlatformInterface::class` alias. Add tests configuring `ReadAdapter` and `WriteAdapter`, asserting separate adapters and platform instances, capabilities matching each adapter's driver and `ServerVersion`, resolution by service name as used by webware message bus handlers, and absence of `PlatformInterface::getName()`. | | |
+| TASK-041 | In `phpdb` branch `2.0.x`, move the parser source to its final paths, update `composer.json` autoload and scripts, remove the old `PhpDb\Sql\*` classes and old platform decorators, update adapters and core execution to consume `CompiledStatement`, and update driver packages to register their `PhpDb\<Driver>\Container\SqlPlatformFactory` with `PhpDb\<Driver>\ConfigProvider`. Remove any `getName()` from platform interfaces and classes. | | |
+| TASK-042 | In `phpdb` branch `2.0.x`, retain and adapt named adapter support: `PhpDb\Container\AbstractAdapterInterfaceFactory` registered under `abstract_factories` in `PhpDb\ConfigProvider`, config entries under `PhpDb\ConfigProvider::NAMED_ADAPTER_KEY` (`adapters`). Each named adapter builds its own driver and platform through `PhpDb\<Driver>\Container\SqlPlatformFactory`, with no global `PlatformInterface::class` alias. Add tests configuring `ReadAdapter` and `WriteAdapter`, asserting separate adapters and platform instances, capabilities matching each adapter's driver and `ServerVersion`, resolution by service name as used by webware message bus handlers, and absence of `PlatformInterface::getName()`. | | |
 | TASK-043 | Run the full phpdb verification on branch `2.0.x`: `composer check`, unit and integration suites, driver platform tests, named adapter tests. Confirm the R&D commit ancestry is visible in `git log 2.0.x` and mark the R&D phase complete in `docs/viability.md`. | | |
 
 ## 3. Alternatives
@@ -266,11 +269,11 @@ to that document.
 - **FILE-008**: `src/Platform/PlatformInterface.php`, `src/Platform/PlatformDecoratorInterface.php`,
   `src/Platform/AbstractPlatform.php`, `src/Platform/Platform.php`, `src/Platform/RewritePlatform.php`,
   `src/Platform/AstRewriterInterface.php`, `src/Platform/GuardPlatform.php`.
-- **FILE-009**: Driver package files in `phpdb-mysql/src/Sql/Platform.php`,
-  `phpdb-mysql/src/Sql/Capabilities.php`, `phpdb-mysql/src/Sql/Rewriter/FetchFirstToLimit.php`,
-  `phpdb-mysql/src/Sql/Rewriter/OffsetWithoutLimit.php`, `phpdb-mysql/src/Sql/ParameterTypeMap.php`,
-  `phpdb-mysql/src/Container/SqlPlatformFactory.php`, and the matching files in `phpdb-pgsql` and
-  `phpdb-sqlite`.
+- **FILE-009**: Driver package files in each package's own namespace: `phpdb-mysql` (`PhpDb\Mysql\*`)
+  `src/Sql/Platform.php`, `src/Sql/Capabilities.php`, `src/Sql/Rewriter/FetchFirstToLimit.php`,
+  `src/Sql/Rewriter/OffsetWithoutLimit.php`, `src/Sql/ParameterTypeMap.php`,
+  `src/Container/SqlPlatformFactory.php`, `src/ConfigProvider.php`; the matching paths in
+  `phpdb-pgsql` (`PhpDb\Pgsql\*`) and `phpdb-sqlite` (`PhpDb\Sqlite\*`).
 - **FILE-010**: `test/unit/**`, `test/security/**`, and per-driver `test/unit/Sql/**`.
 - **FILE-011**: `docs/viability.md` (requirement verdict table and migration record).
 - **FILE-012**: phpdb 2.0 core named adapter files: `src/Container/AbstractAdapterInterfaceFactory.php`,
@@ -327,8 +330,9 @@ to that document.
 - **ASSUMPTION-001**: The phpdb 2.0 branch removes its old `PhpDb\Sql\*` classes, incorporates
   the migrated parser code, and its adapters execute only prepared statements built from
   `CompiledStatement`.
-- **ASSUMPTION-002**: Driver packages can register their `SqlPlatformFactory` through
-  `ConfigProvider` against the migrated SQL layer for per-adapter platform resolution.
+- **ASSUMPTION-002**: Driver packages (`PhpDb\Mysql\*`, `PhpDb\Pgsql\*`, `PhpDb\Sqlite\*`) can
+  register their `PhpDb\<Driver>\Container\SqlPlatformFactory` through `PhpDb\<Driver>\ConfigProvider`
+  against the migrated SQL layer for per-adapter platform resolution.
 - **ASSUMPTION-003**: PHP 8.3 is the minimum supported version for the 2.x/3.x line.
 - **ASSUMPTION-004**: The `phpdb-parser` commit history can be imported into phpdb branch `2.0.x`
   with git subtree or an equivalent history-preserving merge.
