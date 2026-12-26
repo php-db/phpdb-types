@@ -56,7 +56,7 @@ Historical names are retained at the root.
 |---|---|---|
 | Statements | `PhpDb\Sql\Select`, `Insert`, `Update`, `Delete`, `Combine` | migrated from phpdb, now immutable AST nodes |
 | Predicates | `PhpDb\Sql\Predicate\Operator`, `In`, `Between`, `Like`, `IsNull`, ... | migrated from phpdb |
-| Identifiers | `PhpDb\Sql\Argument\Identifier`, `PhpDb\Sql\TableIdentifier` | migrated from phpdb, now objects quoted by the platform |
+| Identifiers | `PhpDb\Sql\Argument\Identifier`, `PhpDb\Sql\TableIdentifier` | migrated from phpdb, now objects quoted by the platform; `TableIdentifier` is transitional and likely replaced by a variation of `webware/webware-phpdb`'s `SchemaInterface` implementation (section 12.10) |
 | Bound parameters | `PhpDb\Sql\Argument\Value` | the only path for runtime values |
 | Typed non-parameter literals | `PhpDb\Sql\Argument\Literal` | closed `int`, `bool`, `null`, validated numeric |
 | Raw SQL | `PhpDb\Sql\Expression`, `PhpDb\Sql\Literal` | trusted factories only |
@@ -168,12 +168,13 @@ and binds them through the driver's `ParameterTypeMap`.
 `PhpDb\Sql\QueryBuilder` replaces the historical statement facade. It is the only facade class:
 a class named `Sql` inside the `PhpDb\Sql` namespace is forbidden because it repeats the `Sql`
 namespace segment. It is
-constructed with an `AdapterInterface` and an optional `TableIdentifier|string|null` table and
-exposes immutable `select()`, `insert()`, `update()`, `delete()` methods returning AST nodes,
-`compile(SqlInterface $sqlObject): CompiledStatement`, `getAdapter()`, `getTable()`, `setTable()`,
-and `hasTable()`. A string table is one identifier and is never split on dots. Schema-qualified
-names use `TableIdentifier` built from explicit parts. TableGateway and RowGateway accept a
-`QueryBuilder` or an `AdapterInterface`.
+constructed with an `AdapterInterface` and an optional schema-aware table identifier or string
+table, and exposes immutable `select()`, `insert()`, `update()`, `delete()` methods returning AST
+nodes, `compile(SqlInterface $sqlObject): CompiledStatement`, `getAdapter()`, `getTable()`,
+`setTable()`, and `hasTable()`. A string table is one identifier and is never split on dots.
+Schema-qualified names use a schema-aware table identifier built from explicit parts; during R&D
+that type is `TableIdentifier`, which is transitional (section 12.10). TableGateway and RowGateway
+accept a `QueryBuilder` or an `AdapterInterface`.
 
 The adapter and driver contracts accept compiled statements only:
 
@@ -473,11 +474,12 @@ dialect clauses from the standard nodes.
 ### Builder structure strings
 
 - Identifying positions (table, schema, column, alias, constraint name) accept
-  `Argument\Identifier` or `TableIdentifier` objects. A plain `string` is exactly one identifier
-  name and is quoted as a whole; it is never split on dots, spaces, operators, or `AS`. `schema.table`
-  is one identifier with a dot in its name; qualified names require `TableIdentifier` built from
-  parts. `*` alone maps to a `Wildcard` node. Column aliases use the array key or explicit alias
-  objects, not a string containing `AS`.
+  `Argument\Identifier` or a schema-aware table identifier object (currently `TableIdentifier`;
+  see section 12.10 for the `SchemaInterface` direction). A plain `string` is exactly one
+  identifier name and is quoted as a whole; it is never split on dots, spaces, operators, or `AS`.
+  `schema.table` is one identifier with a dot in its name; qualified names require a table
+  identifier built from explicit parts. `*` alone maps to a `Wildcard` node. Column aliases use
+  the array key or explicit alias objects, not a string containing `AS`.
 - Expression positions (predicate values, join conditions, `GROUP BY`, `HAVING`, `ORDER BY`,
   computed columns) accept AST nodes only (`PredicateInterface`, `ExpressionInterface`, function
   and value nodes, identifier nodes). No builder method parses a string as SQL. Developer-authored
@@ -683,6 +685,7 @@ migrates into `php-db/phpdb` branch `2.0.x` with git history preserved.
 | `PhpDb\Sql\Predicate\*` | `PhpDb\Sql\Predicate\*`; every value operand is `Argument\Value` |
 | `PhpDb\Sql\Expression`, `Literal` | raw SQL nodes, parser-validated or built through `TrustedSql`; no `quoteValue` substitution |
 | `PhpDb\Sql\Argument\*` | typed argument nodes; values are parameters, identifiers are objects |
+| `PhpDb\Sql\TableIdentifier` | transitional schema-aware table identifier contract; likely replaced by a variation of `webware/webware-phpdb`'s `PhpDb\SchemaInterface` implementation; `SchemaFactory` accessors preserved (section 12.10) |
 | `PhpDb\Sql\Ddl\*` | `PhpDb\Sql\Ddl\*` AST nodes rendered by platforms |
 | `PhpDb\Sql\Platform\*` | `PhpDb\Sql\Platform\*` strategy and true decorators; driver platforms live in driver packages; `PlatformInterface::getName()` is removed |
 | Historical statement facade (`PhpDb\Sql` class with `select()`, `insert()`, `update()`, `delete()`, `prepareStatementForSqlObject()`) | `PhpDb\Sql\QueryBuilder` with `select()`, `insert()`, `update()`, `delete()`, and `compile(SqlInterface): CompiledStatement`; no class named `Sql` is added under `PhpDb\Sql` |
@@ -894,3 +897,28 @@ The former open gaps are settled as follows. The normative details are in the re
   `laminas/laminas-hydrator` for `HydratingResultSet` and `laminas/laminas-eventmanager` for
   `EventFeature`. Driver packages require `php-db/phpdb` 2.x. `phpdb-parser` is R&D only and is
   not published.
+
+### 12.10 Table identifiers and `SchemaInterface`
+
+- `PhpDb\Sql\TableIdentifier` is transitional. It is expected to be replaced by a variation of
+  `webware/webware-phpdb`'s `PhpDb\SchemaInterface` implementation or a schema identifier class
+  built around that contract. Do not make the final AST, builder, or gateway API depend on the
+  concrete `TableIdentifier` class.
+- The existing `webware/webware-phpdb` contract is: `PhpDb\SchemaInterface` is a marker for
+  string-backed enums whose case values are unprefixed table names and whose `NAME` constant is
+  the shared schema identifier, with an empty string meaning the connection default.
+  `PhpDb\SchemaFactory` resolves call-time and configured prefix, separator, schema, and backup
+  overrides and returns the table identifier used by `QueryBuilder`, `Select`, `Insert`,
+  `Update`, `Delete`, `TableGateway`, `RowGateway`, and DDL. It currently returns
+  `PhpDb\Sql\TableIdentifier`.
+- The 2.0 parser and core accept a schema-aware table identifier object as a table position.
+  During R&D that object is `TableIdentifier`. When the replacement lands, it must preserve the
+  table identifier accessors used by `SchemaFactory` and consumers: `getTable()`, `getSchema()`,
+  `getPrefix()`, `getSeparator()`, `getUnprefixedTable()`, `getTableAndSchema()`, and the
+  `SEPARATOR` default. `SchemaFactory` and `SchemaInterface` move or change in tandem with
+  `webware/webware-phpdb`; `phpdb-parser` does not depend on `webware/webware-phpdb` at runtime.
+- The replacement name and exact package placement are deferred to the 2.0 migration, but the
+  contract seam is fixed now: `QueryBuilder`, the AST, and retained gateways type-hint the
+  schema-aware table identifier contract, not `TableIdentifier` as a final class. Tests cover
+  `SchemaFactory`-produced identifiers flowing through `QueryBuilder`, `Select`, `TableGateway`,
+  `RowGateway`, and DDL without string splitting.

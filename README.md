@@ -34,7 +34,9 @@ repository is not the final home.
   is the bound runtime value. Parser-created typed literals live under `PhpDb\Sql\Literal\*` and
   are not constructible by runtime code.
 - Builder strings: identifying positions are one identifier quoted whole; expression positions
-  accept AST nodes only. Qualified names use explicit identifier parts.
+  accept AST nodes only. Qualified names use explicit identifier parts. `PhpDb\Sql\TableIdentifier`
+  is transitional and likely replaced by a variation of `webware/webware-phpdb`'s
+  `PhpDb\SchemaInterface` implementation; type hints use a schema-aware table identifier contract.
 - Sort direction uses the built-in global `\SortDirection` enum (RFC `enum SortDirection`, PHP
   8.6, cases `Ascending` and `Descending`). PHP 8.3 to 8.5 gets a verbatim conditional polyfill
   loaded by composer `files`; it is deprecated when the minimum PHP version reaches 8.6.
