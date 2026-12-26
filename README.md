@@ -44,6 +44,7 @@ the required changes are made there. This repository is not the final home.
   `webware/webware-phpdb` into `php-db/phpdb` 2.0, after which webware drops its copies and
   consumes phpdb. php-db takes no dependency on any webware package; type hints use a schema-aware
   table identifier contract.
+- PHP support: 8.3, 8.4, 8.5, and 8.6.
 - Sort direction uses the built-in global `\SortDirection` enum (RFC `enum SortDirection`, PHP
   8.6, cases `Ascending` and `Descending`). PHP 8.3 to 8.5 gets a verbatim conditional polyfill
   loaded by composer `files`; it is deprecated when the minimum PHP version reaches 8.6.
