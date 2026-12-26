@@ -24,8 +24,11 @@ repository is not the final home.
   coexist.
 - Input: standard SQL:2023 subset. Dialect SQL is output only and is not parsed back.
 - Output: `CompiledStatement` containing platform SQL text and bound parameters.
-- Platform strategy: `PhpDb\Sql\Platform\PlatformInterface`, implemented in each driver package
-  as `PhpDb\Mysql\Sql\Platform`, `PhpDb\Pgsql\Sql\Platform`, and `PhpDb\Sqlite\Sql\Platform`.
+- Platform strategy: `PhpDb\Sql\Platform\PlatformInterface` (`getCapabilities()` and `compile()`,
+  deliberately no `getName()`), implemented in each driver package as `PhpDb\Mysql\Sql\Platform`,
+  `PhpDb\Pgsql\Sql\Platform`, and `PhpDb\Sqlite\Sql\Platform`.
+- Named adapters (`ReadAdapter`, `WriteAdapter`) remain the only named entry point, provided by
+  phpdb's adapter abstract factory; each named adapter owns its driver and platform.
 - Security invariant: no PHP value can reach compiled SQL text. Runtime values are always bound
   parameters.
 

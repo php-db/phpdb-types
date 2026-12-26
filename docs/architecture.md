@@ -109,8 +109,6 @@ use PhpDb\Sql\SqlInterface;
 
 interface PlatformInterface
 {
-    public function getName(): string;
-
     public function getCapabilities(): Capabilities;
 
     public function compile(SqlInterface $sqlObject): CompiledStatement;
@@ -147,9 +145,13 @@ the adapter package.
 `PlatformInterface` is the strategy. The platform is selected once per driver connection, and the
 driver package supplies the concrete implementation.
 
+`PlatformInterface` has no `getName()`. A platform is not identified by a string and there is no
+registry keyed by platform name. The only named entry point in the architecture is a named adapter
+service, described in section 7.
+
 `PlatformDecoratorInterface` is a true decorator: it wraps another `PlatformInterface`, delegates
-`getName()`, `getCapabilities()`, and `compile()`, and applies one concern. It does not extend
-`Select` or any statement class the way the 0.6.x decorators did.
+`getCapabilities()` and `compile()`, and applies one concern. It does not extend `Select` or any
+statement class the way the 0.6.x decorators did.
 
 Two decorators ship with the parser:
 
@@ -176,11 +178,6 @@ use PhpDb\Sql\SqlInterface;
 final class Platform extends AbstractPlatform
 {
     public function __construct(private readonly ServerVersion $version) {}
-
-    public function getName(): string
-    {
-        return 'MySQL';
-    }
 
     public function compile(SqlInterface $sqlObject): CompiledStatement
     {
@@ -212,15 +209,62 @@ Each driver package (`phpdb-mysql`, `phpdb-pgsql`, `phpdb-sqlite`) supplies:
 3. `src/Sql/Platform/` (or `src/Sql/Rewriter/`): AST rewriters for that driver, for example
    `FetchFirstToLimit`, `OffsetWithoutLimit`, boolean literal handling, type normalisation.
 4. `src/Sql/ParameterTypeMap.php`: maps parser parameter types to driver bind types.
-5. `src/Container/SqlPlatformFactory.php`: builds the platform from driver configuration and the
-   detected or configured server version.
-6. A `ConfigProvider` alias from `PhpDb\Sql\Platform\PlatformInterface::class` to the driver
-   platform service.
+5. `src/Container/SqlPlatformFactory.php`: builds a platform for one adapter's driver instance and
+   its detected or configured `ServerVersion`.
+6. A `ConfigProvider` entry registering the driver's platform factory so the adapter abstract
+   factory can build the platform for each adapter's driver. Driver packages do not register a
+   global `PhpDb\Sql\Platform\PlatformInterface::class` alias; named adapters may use different
+   drivers or server versions in the same container (section 7).
 
 Driver packages do not define value-quoting methods for the parser path and do not touch raw SQL
 nodes.
 
-## 7. Parser scope for version 1
+## 7. Named adapters
+
+Named adapter support is provided by the adapter abstract factory in phpdb core, not by the
+parser. It is retained in 2.0 as the only named entry point in the architecture and is the
+mechanism for splitting read and write adapters.
+
+- `PhpDb\ConfigProvider` registers `PhpDb\Container\AbstractAdapterInterfaceFactory` under
+  `abstract_factories`. `PhpDb\ConfigProvider::NAMED_ADAPTER_KEY` (`adapters`) holds the entries
+  under the `AdapterInterface::class` config key.
+- Each named adapter entry has its own `driver` and connection configuration. The abstract factory
+  builds a driver, a platform, a result set prototype, and a profiler per requested name and
+  returns an `AdapterInterface` for that name.
+- Configuration shape:
+
+```php
+use PhpDb\Adapter\AdapterInterface;
+use PhpDb\ConfigProvider;
+use PhpDb\Mysql\Driver;
+
+return [
+    AdapterInterface::class => [
+        ConfigProvider::NAMED_ADAPTER_KEY => [
+            'ReadAdapter'  => [
+                'driver'     => Driver::class,
+                'connection' => [/* read replica connection */],
+            ],
+            'WriteAdapter' => [
+                'driver'     => Driver::class,
+                'connection' => [/* primary connection */],
+            ],
+        ],
+    ],
+];
+```
+
+- Each named adapter owns its platform instance. The abstract factory resolves the platform for
+  the adapter it is building through the driver package's `SqlPlatformFactory`, using that
+  adapter's driver and `ServerVersion`. Two named adapters can therefore use different drivers or
+  server versions and each gets the matching platform and capability set.
+- There is no platform `getName()` and no platform-name lookup. The named adapter's service name is
+  the identity. A consumer that splits read and write paths, such as webware message bus handlers,
+  resolves the named adapter service it needs (`ReadAdapter` or `WriteAdapter`) at composition
+  time. php-db does not inspect statements or platforms to route queries; the named adapter entry
+  is the boundary.
+
+## 8. Parser scope for version 1
 
 Input is standard SQL:2023 only. Dialect SQL is output only.
 
@@ -240,7 +284,7 @@ Deferred beyond version 1: `MERGE`, SQL/JSON functions and SQL:2023 JSON extensi
 `MATCH_RECOGNIZE`, and SQL/PGQ property graph queries. They parse to a named
 `UnsupportedFeatureException`, not a generic syntax error.
 
-## 8. Migration from 0.6.x to 2.0
+## 9. Migration from 0.6.x to 2.0
 
 There is no compatibility bridge. The 2.0 line moves the `PhpDb\Sql\*` classes out of phpdb core
 and replaces their implementations with the AST and builder model in this document. A 2.0
@@ -254,12 +298,13 @@ migrates into `php-db/phpdb` branch `2.0.x` with git history preserved.
 | `PhpDb\Sql\Expression`, `Literal` | raw SQL nodes, parser-validated or built through `TrustedSql`; no `quoteValue` substitution |
 | `PhpDb\Sql\Argument\*` | typed argument nodes; values are parameters, identifiers are objects |
 | `PhpDb\Sql\Ddl\*` | `PhpDb\Sql\Ddl\*` AST nodes rendered by platforms |
-| `PhpDb\Sql\Platform\*` | `PhpDb\Sql\Platform\*` strategy and true decorators; driver platforms live in driver packages |
+| `PhpDb\Sql\Platform\*` | `PhpDb\Sql\Platform\*` strategy and true decorators; driver platforms live in driver packages; `PlatformInterface::getName()` is removed |
 | `PhpDb\Sql\Sql::prepareStatementForSqlObject()` | `PlatformInterface::compile()` returns `CompiledStatement`; the driver `prepare()` consumes it |
+| `PhpDb\Container\AbstractAdapterInterfaceFactory` | retained for named adapters; each named adapter resolves its own driver and platform through the driver package's `SqlPlatformFactory` |
 
 `phpdb-sql92` is not migrated and is not part of the 2.x/3.x line.
 
-## 9. Verification and enforcement
+## 10. Verification and enforcement
 
 - `test/security/InjectionPayloadCorpusTest.php` runs a payload corpus (quotes, backslashes, null
   bytes, comment markers, stacked-statement fragments) through every builder value position and
@@ -269,5 +314,10 @@ migrates into `php-db/phpdb` branch `2.0.x` with git history preserved.
 - Placeholder-count assertions run for every compiled statement.
 - Parser and lexer tests assert source spans on errors, round-trip parsed statements, and fuzz
   malformed input for crashes and hangs.
+- Named adapter tests configure `ReadAdapter` and `WriteAdapter` through the abstract factory and
+  assert separate adapters, separate platform instances, and capabilities matching each adapter's
+  driver and `ServerVersion`.
+- API tests assert `PlatformInterface` and platform classes expose no `getName()` method and no
+  platform-name lookup exists.
 - Mago guard rules forbid `Expression`/`Literal`/`TrustedSql` construction outside the parser and
   explicit factory, and forbid interpolating values into SQL-bearing constructors.
