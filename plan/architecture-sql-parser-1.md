@@ -130,9 +130,9 @@ to that document.
   shorthand. Expression positions accept AST nodes only and never parse string fragments;
   developer SQL goes through `ExpressionParser::parseExpression()` or `TrustedSql::expression()`.
   Array predicate keys are identifiers and values are `Argument\Value`. `join()` takes predicate
-  or expression nodes; `order()` takes nodes with the `OrderDirection` enum; `group()` and
-  `having()` take nodes. `limit()` and `offset()` lower to standard `FETCH FIRST` and `OFFSET`
-  nodes.
+  or expression nodes; `order()` takes nodes with the global `\SortDirection` enum or expression
+  nodes; `group()` and `having()` take nodes. `limit()` and `offset()` lower to standard
+  `FETCH FIRST` and `OFFSET` nodes.
 - **REQ-020**: Retain `PhpDb\Metadata\*` and driver `Metadata\Source`; metadata queries are
   AST-built and compiled, fixed driver catalog fragments use `TrustedSql` inside the driver
   package, runtime names and values are identifiers and parameters. `MetadataFeature`,
@@ -170,6 +170,12 @@ to that document.
   `InvalidQueryException` and existing exceptions retain SQLSTATE and driver error codes; driver
   errors are not wrapped as parser errors. `docs/migration.md` records the complete 2.0 removal
   list from `docs/architecture.md` section 12.9 with replacements before release.
+- **REQ-027**: Sort direction uses the built-in global `\SortDirection` enum from RFC
+  `enum SortDirection` (PHP 8.6, ext/standard, Implemented): unbacked cases `Ascending` and
+  `Descending`. For PHP 8.3 through 8.5 ship a verbatim conditional polyfill at
+  `src/Polyfill/SortDirection.php` loaded through composer `files` autoload. No namespaced
+  duplicate exists. Deprecate the php-db polyfill when the minimum PHP version reaches 8.6 and
+  remove it in the next major release.
 - **SEC-001**: No public or protected method on parser or platform classes accepts a PHP value and
   returns SQL text. `quoteValue()` and `quoteTrustedValue()` have no counterpart in the new line.
 - **SEC-002**: Every runtime value is an `Argument\Value` node. The emitter writes a placeholder
@@ -223,10 +229,10 @@ to that document.
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
-| TASK-001 | Create `composer.json`: name `php-db/phpdb-parser`, description "SQL:2023 parser and platform compilation layer for php-db", license BSD-3-Clause, PHP `~8.3.0 \|\| ~8.4.0 \|\| ~8.5.0`, PSR-4 `PhpDb\\Sql\\` -> `src/`, autoload-dev `PhpDbTest\\Sql\\` -> `test/unit/`, require-dev `phpunit/phpunit`, `infection/infection`, `php-db/phpdb-qa-tools`, and scripts `check`, `cs-check`, `cs-fix`, `static-analysis`, `test`, `test-coverage`, `mutation-test`. | | |
+| TASK-001 | Create `composer.json`: name `php-db/phpdb-parser`, description "SQL:2023 parser and platform compilation layer for php-db", license BSD-3-Clause, PHP `~8.3.0 \|\| ~8.4.0 \|\| ~8.5.0`, PSR-4 `PhpDb\\Sql\\` -> `src/`, `autoload.files` including `src/Polyfill/SortDirection.php`, autoload-dev `PhpDbTest\\Sql\\` -> `test/unit/`, require-dev `phpunit/phpunit`, `infection/infection`, `php-db/phpdb-qa-tools`, and scripts `check`, `cs-check`, `cs-fix`, `static-analysis`, `test`, `test-coverage`, `mutation-test`. | | |
 | TASK-002 | Create tooling files: `mago.toml` extending `vendor/php-db/phpdb-qa-tools/mago.toml` with `php-version = "8.3.0"` and source paths `src`, `test`; `phpunit.xml.dist` with a unit test suite over `./test/unit` and `./test/security`, strict output/deprecation flags, and `cacheDirectory=".phpunit.cache"`; `.gitattributes` export-ignore entries; `.github/workflows/continuous-integration.yml` PHP 8.3, 8.4, and 8.5 matrix running `composer check`. | | |
 | TASK-003 | Create `src/Exception/ExceptionInterface.php`, `src/Exception/RuntimeException.php`, `src/Exception/InvalidArgumentException.php`, and `src/Exception/UnsupportedFeatureException.php`. Implement named constructors `forUnsupportedFeature(SqlFeature $feature, ?SourceSpan $span, ?string $platformName = null)`, `forInvalidPlacement(string $position, string $nodeClass, ?SourceSpan $span = null)`, and `forPlaceholderCountMismatch(int $emitted, int $collected)`. | | |
-| TASK-004 | Create `src/SourceSpan.php` with readonly `startLine`, `startColumn`, `endLine`, `endColumn`, and `src/Platform/ServerVersion.php` parsing `major.minor.patch` with named constructor `fromString(string $version)`. Add unit tests in `test/unit/SourceSpanTest.php` and `test/unit/Platform/ServerVersionTest.php`. | | |
+| TASK-004 | Create `src/SourceSpan.php` with readonly `startLine`, `startColumn`, `endLine`, `endColumn`, and `src/Platform/ServerVersion.php` parsing `major.minor.patch` with named constructor `fromString(string $version)`. Create `src/Polyfill/SortDirection.php` with the verbatim global conditional polyfill (`if (! enum_exists('SortDirection')) { enum SortDirection { case Ascending; case Descending; } }`) for PHP below 8.6, loaded by composer `files`, and note the deprecation trigger when the minimum PHP version reaches 8.6. Add unit tests in `test/unit/SourceSpanTest.php`, `test/unit/Platform/ServerVersionTest.php`, and `test/unit/Polyfill/SortDirectionTest.php` asserting both cases exist and no namespaced duplicate exists. | | |
 | TASK-005 | Create `src/Platform/SqlFeature.php` as a string-backed enum with `CORE` for SQL-92 mandatory constructs, cases for SQL:2023 ids `F292`, `F868`, `T054`, `T055`, `T056`, `T081`, `T133`, `T626`, `T662`, `T801`, `T802`, `T803`, `T811` to `T814`, `T860` to `T864`, `T879` to `T882`, plus `MERGE` and `PROPERTY_GRAPH`, and baseline feature cases for CTEs, recursive CTEs, windows, `FILTER`, grouping sets, `IS DISTINCT FROM`, `LATERAL`, `FETCH ... WITH TIES`, and every other optional AST construct in section 8. Create `src/Platform/Capabilities.php` with readonly `supports(SqlFeature $feature): bool` and `maxParameters(): int` over an explicit feature list and limit. | | |
 | TASK-006 | Create `src/ParameterContainer.php` as a readonly positional collection of `Argument\Value` nodes in final placeholder order implementing `Countable` and `IteratorAggregate` with `toArray(): array`, and `src/CompiledStatement.php` with `getSql(): string` and `getParameterContainer(): ParameterContainer`. Create `src/Platform/CompileContext.php` with `addParameter(Argument\Value $value): void`, named and positional placeholder slots, `nextPlaceholder(): string` delegated to the platform, `parameterContainer(): ParameterContainer`, and placeholder-count and `maxParameters()` assertions. | | |
 
@@ -250,7 +256,7 @@ to that document.
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
-| TASK-012 | Create `src/SqlInterface.php` as the marker implemented by every statement and expression node, `src/Wildcard.php`, and `src/Select.php` and `src/Combine.php`. `Select` exposes fluent immutable methods with historical names `columns(array $columns, bool $prefixColumnsWithTable = true)`, `from(array\|string\|TableIdentifier $table)`, `join(...)`, `where(...)`, `group(...)`, `having(...)`, `order(...)`, `limit(int\|Argument\Literal $limit)`, `offset(int\|Argument\Literal $offset)`, `quantifier(...)`, and `combine(Select $select, string $type, string $modifier = '')`, each returning a new instance. Strings in identifying positions are one identifier; expression positions accept AST nodes only; aliases use array keys; `limit()` and `offset()` lower to standard `FetchFirst` and `Offset` nodes. | | |
+| TASK-012 | Create `src/SqlInterface.php` as the marker implemented by every statement and expression node, `src/Wildcard.php`, and `src/Select.php` and `src/Combine.php`. `Select` exposes fluent immutable methods with historical names `columns(array $columns, bool $prefixColumnsWithTable = true)`, `from(array\|string\|TableIdentifier $table)`, `join(...)`, `where(...)`, `group(...)`, `having(...)`, `order(mixed $order)` accepting expression nodes with the global `\SortDirection` enum (`Ascending` or `Descending`), `limit(int\|Argument\Literal $limit)`, `offset(int\|Argument\Literal $offset)`, `quantifier(...)`, and `combine(Select $select, string $type, string $modifier = '')`, each returning a new instance. Strings in identifying positions are one identifier; expression positions accept AST nodes only; aliases use array keys; `limit()` and `offset()` lower to standard `FetchFirst` and `Offset` nodes. | | |
 | TASK-013 | Create predicate nodes in `src/Predicate/`: `PredicateInterface`, `Operator`, `In`, `NotIn`, `Between`, `NotBetween`, `Like`, `NotLike`, `IsNull`, `IsNotNull`, `Exists`, and a boolean set node `PredicateSet` with `AND` and `OR` combinations. Value operands are wrapped in `Argument\Value` or `Argument\Literal` nodes; `In` expands an array into one `Argument\Value` per element; constructors reject raw string SQL fragments. | | |
 | TASK-014 | Create DML nodes `src/Insert.php`, `src/Update.php`, and `src/Delete.php` using fluent immutable methods with historical names `values(array $values)`, `columns(array $columns)`, `set(array $set)`, `where(...)`, plus `DEFAULT` value support and row-value assignments. `returning` is excluded because it is not in the SQL:2023 version 1 scope. | | |
 | TASK-015 | Create DDL nodes `src/Ddl/CreateTable.php`, `src/Ddl/AlterTable.php`, `src/Ddl/DropTable.php`, `src/Ddl/Column/Column.php`, `src/Ddl/Column/Integer.php`, `src/Ddl/Column/BigInteger.php`, `src/Ddl/Column/Varchar.php`, `src/Ddl/Column/Text.php`, `src/Ddl/Column/Boolean.php`, `src/Ddl/Column/Decimal.php`, `src/Ddl/Column/Date.php`, `src/Ddl/Column/Timestamp.php`, `src/Ddl/Constraint/PrimaryKey.php`, `src/Ddl/Constraint/UniqueKey.php`, `src/Ddl/Constraint/ForeignKey.php`, `src/Ddl/Constraint/Check.php`, and `src/Ddl/Index/Index.php`. | | |
@@ -415,7 +421,8 @@ to that document.
   `src/Adapter/Platform/PlatformResolver.php`.
 - **FILE-018**: Capability and grammar files: `src/Platform/SqlFeature.php`,
   `src/Platform/Capabilities.php`, `src/Keyword.php`, `phpdb-mysql/src/Sql/Capabilities.php`
-  MariaDB flavor handling, and `docs/migration.md` (2.0 removal list).
+  MariaDB flavor handling, `src/Polyfill/SortDirection.php`, and `docs/migration.md` (2.0 removal
+  list).
 
 ## 6. Testing
 
@@ -465,7 +472,7 @@ to that document.
   node, quote doubling, and absence of public literal factories.
 - **TEST-021**: Builder string tests: single-identifier interpretation, rejection of SQL fragments
   in expression positions, explicit qualified identifier parts, `limit()`/`offset()` lowering,
-  and `OrderDirection` enum use.
+  and global `\SortDirection` enum use.
 - **TEST-022**: Metadata tests: each driver metadata source builds compiled statements, runtime
   identifier quoting and parameter binding, `MetadataFeature`, and `RowGatewayFeature` primary key
   discovery.

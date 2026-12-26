@@ -33,6 +33,9 @@ repository is not the final home.
   are not constructible by runtime code.
 - Builder strings: identifying positions are one identifier quoted whole; expression positions
   accept AST nodes only. Qualified names use explicit identifier parts.
+- Sort direction uses the built-in global `\SortDirection` enum (RFC `enum SortDirection`, PHP
+  8.6, cases `Ascending` and `Descending`). PHP 8.3 to 8.5 gets a verbatim conditional polyfill
+  loaded by composer `files`; it is deprecated when the minimum PHP version reaches 8.6.
 - Platform strategy: `PhpDb\Sql\Platform\PlatformInterface` (`getCapabilities()` and `compile()`,
   deliberately no `getName()`), implemented in each driver package as `PhpDb\Mysql\Sql\Platform`,
   `PhpDb\Pgsql\Sql\Platform`, and `PhpDb\Sqlite\Sql\Platform`.

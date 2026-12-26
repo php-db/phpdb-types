@@ -55,6 +55,7 @@ Historical names are retained at the root.
 | Placeholders | `PhpDb\Sql\Argument\Placeholder` | parsed `?` or `:name` marker with no value yet |
 | Literal nodes | `PhpDb\Sql\Literal\StringLiteral`, `NumericLiteral`, `BooleanLiteral`, `NullLiteral`, `DateLiteral`, `TimeLiteral`, `TimestampLiteral`, `IntervalLiteral`, `BinaryLiteral`, `NationalStringLiteral`, `UnicodeStringLiteral` | parser-created typed literals; no runtime string factory |
 | Query builder facade | `PhpDb\Sql\QueryBuilder` | replaces the historical facade; a `Sql` class in the `PhpDb\Sql` namespace is forbidden by the no-repeated-namespace-segment rule |
+| Sort direction enum | `\SortDirection` (global) | built-in PHP 8.6 enum from RFC `enum SortDirection`; php-db supplies a verbatim polyfill for PHP 8.3 to 8.5, deprecated once the minimum PHP version reaches 8.6 |
 | DDL | `PhpDb\Sql\Ddl\CreateTable`, `AlterTable`, `DropTable`, `Column\*`, `Constraint\*` | migrated from phpdb |
 | Platform strategy | `PhpDb\Sql\Platform\PlatformInterface` | new contract replacing the decorator platform |
 | Base platform | `PhpDb\Sql\Platform\AbstractPlatform` | standard SQL:2023 renderer |
@@ -472,9 +473,23 @@ dialect clauses from the standard nodes.
   identifiers and array values as `Argument\Value` parameters. Keys may be `Argument\Identifier`
   objects or plain strings interpreted as one identifier, never as SQL.
 - `join($table, $on)` takes a `PredicateInterface` or `ExpressionInterface` for `$on`; string
-  conditions are rejected. `order()` takes expression nodes paired with the
-  `OrderDirection` enum or another expression node; string fragments like `'name DESC'` are
-  rejected. `group()`/`having()` accept identifier or expression nodes.
+  conditions are rejected. `order()` takes expression nodes paired with the built-in
+  `\SortDirection` enum (`Ascending` or `Descending`) or another expression node; string fragments
+  like `'name DESC'` are rejected. `group()`/`having()` accept identifier or expression nodes.
+
+### Sort direction enum
+
+The sort direction type is the global `\SortDirection` enum defined by RFC `enum SortDirection`
+(PHP 8.6, ext/standard, status Implemented). It is an unbacked enum with exactly the cases
+`Ascending` and `Descending`. The AST, parser, and builder use `\SortDirection` directly. Emitters
+map it with `match`: `Ascending` to `ASC` and `Descending` to `DESC`.
+
+For PHP 8.3 through 8.5, phpdb supplies a verbatim polyfill at
+`src/Polyfill/SortDirection.php`, loaded through the composer `files` autoload and guarded by
+`if (! enum_exists('SortDirection')) { enum SortDirection { case Ascending; case Descending; } }`.
+No namespaced duplicate of `SortDirection` is created. When the minimum supported PHP version
+reaches 8.6, the polyfill is deprecated in the changelog and docblock and removed in the following
+major release.
 
 ## 9. Retained components: TableGateway, RowGateway, ResultSet, Feature, Metadata, Profiler
 
@@ -783,10 +798,14 @@ The former open gaps are settled as follows. The normative details are in the re
   `TrustedSql::expression()`; runtime strings in expression positions are rejected unless wrapped
   as `Argument\Value`.
 - Array predicates use keys as identifiers and values as `Argument\Value`. `join()` takes a
-  predicate or expression node for `ON`; `order()` takes nodes with the `OrderDirection` enum;
-  `group()` and `having()` take nodes.
+  predicate or expression node for `ON`; `order()` takes nodes with the global `\SortDirection`
+  enum or expression nodes; `group()` and `having()` take nodes.
 - `limit()` and `offset()` lower to standard `FETCH FIRST` and `OFFSET` nodes; MySQL and SQLite
   rewriters emit `LIMIT` and `OFFSET` from those nodes.
+- Sort direction uses the built-in global `\SortDirection` enum (RFC `enum SortDirection`,
+  PHP 8.6, ext/standard; unbacked cases `Ascending` and `Descending`). phpdb ships a verbatim
+  conditional polyfill for PHP 8.3 to 8.5 loaded by composer `files`; it is deprecated when the
+  minimum PHP version reaches 8.6 and removed in the next major. No namespaced duplicate exists.
 
 ### 12.4 Metadata
 
