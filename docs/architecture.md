@@ -498,3 +498,117 @@ migrates into `php-db/phpdb` branch `2.0.x` with git history preserved.
   platform-name lookup exists.
 - Mago guard rules forbid `Expression`/`Literal`/`TrustedSql` construction outside the parser and
   explicit factory, and forbid interpolating values into SQL-bearing constructors.
+
+## 12. Known gaps and open questions
+
+These areas are not yet specified by this document or the implementation plan. They are listed in
+priority order and each needs a decision before the affected phase starts.
+
+### 12.1 Execution bridge and legacy interface removal
+
+- `CompiledStatement` has no defined consumer contract. Specify how `AdapterInterface` and
+  `DriverInterface` prepare a `CompiledStatement`, how the parser `ParameterContainer` converts to
+  the driver parameter container or binds values directly, and how `StatementInterface` receives
+  parameters and returns `ResultInterface`.
+- `PhpDb\Adapter\Platform\PlatformInterface`, `AbstractPlatform`, and `Sql92` still exist in phpdb
+  core with `quoteIdentifier`, `quoteValue`, `quoteTrustedValue`, and `getName`. The 2.0 plan
+  replaces them with `PhpDb\Sql\Platform\PlatformInterface`, but does not define what replaces
+  identifier quoting for metadata, sequence features, or driver internals, nor the removal map.
+- Historical raw entry points conflict with SEC-008: `AdapterInterface::query(string)`,
+  `executeQuery(string)`, `createStatement(?string)`, `prepareQuery(string)`,
+  `ConnectionInterface::execute(string)`, and `Adapter::getHelpers()` with `FUNCTION_QUOTE_VALUE`.
+  Define which are removed and what callers use instead.
+- `PhpDb\Sql\Sql` is not in the new naming table. It is the historical facade TableGateway and
+  RowGateway use to build statements and prepare them. Decide whether a replacement facade keeps
+  the `Sql` name or gateways build AST nodes and call the platform and driver directly.
+- Container and adapter integration interfaces (`AdapterAwareInterface`, `AdapterAwareTrait`,
+  `SchemaAwareInterface`, `AdapterInterfaceDelegator`, `TableIdentifierFactory`) and the default
+  adapter factory are not mapped in the plan.
+
+### 12.2 Placeholder and literal AST
+
+- Placeholder markers need their own AST node distinct from `Argument\Value`. A parsed `?` or
+  `:name` has an identity but no value; binding happens later. Define the placeholder node with a
+  positional index or name, allowed mixing rules, duplicate named expansion, and how
+  `CompiledStatement` receives the bound values.
+- Standard string literals from trusted SQL text (`'abc'`, `N'abc'`, `U&'...'`, hex, binary,
+  date, time, timestamp, interval, boolean, `NULL`, `UNKNOWN`) do not fit `Argument\Literal` as
+  currently defined (no string literal factory, numeric only). Define literal node types and
+  renderer quoting (quote doubling) without exposing a runtime string factory.
+- Define placeholder limits and per-driver binding syntax: `?` on MySQL, SQLite, and PDO, `$1` on
+  pgsql, and named parameters; maximum counts; parameter type coercion and mapping for
+  `DateTimeImmutable`, `BackedEnum`, `Stringable`, bool, null, binary, LOB, JSON, and arrays for
+  `IN` expansion; conversion from parser `ParameterContainer` to `PhpDb\Adapter\ParameterContainer`.
+
+### 12.3 Builder structure strings
+
+- Historical fluent methods accept strings as SQL fragments: `columns(['COUNT(*) AS total'])`,
+  `join($name, 'a.id = b.id')`, `where('id > 1')`, `group('...')`, `having('...')`,
+  `order('name DESC')`, dotted `TableIdentifier` strings, and aliases. The invariant says runtime
+  values are parameters, but leaves open how builder strings are classified. Specify whether a
+  string is an identifier quoted as one object, trusted structure parsed by `ExpressionParser`, or
+  an explicit AST node; prohibit runtime strings becoming SQL fragments; define dotted-name and
+  alias rules.
+- `limit()` and `offset()` are non-standard convenience methods. Decide whether they lower to
+  standard `FETCH FIRST`/`OFFSET` AST nodes so dialect rewriters handle MySQL and SQLite, rather
+  than producing dialect-specific nodes.
+
+### 12.4 Metadata
+
+- The Metadata subsystem is not in retained components: `PhpDb\Metadata\Source\AbstractSource`,
+  `MetadataInterface`, `TableObject`, `ColumnObject`, `ConstraintObject`, `TriggerObject`,
+  `ViewObject`, and driver `Metadata\Source` implementations. `MetadataFeature`,
+  `RowGatewayFeature` primary key lookup, schema introspection, and `SchemaAwareInterface` depend
+  on it. Decide retention, 2.0 query construction (no raw SQL), and capability and version behavior.
+
+### 12.5 Profiler
+
+- `PhpDb\Adapter\Profiler\Profiler` and Tracy integration are not planned. Define how execution
+  records a `CompiledStatement` (SQL plus parameters), whether bound values are redacted or
+  included, and how existing profiler consumers such as traccio `SqlProfilerPanel` read it.
+
+### 12.6 Capabilities and version detection
+
+- No contract for detecting or configuring `ServerVersion` per connection (MySQL and MariaDB
+  version strings, PgSQL `server_version`, SQLite `sqlite_version()`), caching it, or overriding it.
+- Version alone is not enough for features: MySQL `sql_mode` (`ANSI_QUOTES`,
+  `NO_BACKSLASH_ESCAPES`, `PIPES_AS_CONCAT`, `ONLY_FULL_GROUP_BY`), MariaDB differences, SQLite
+  compile options (`SQLITE_OMIT_*`, `SQLITE_DQS`, `SQLITE_MAX_VARIABLE_NUMBER`), and PgSQL
+  extensions. Define a capability profile beyond `ServerVersion`.
+- `SqlFeature` currently lists only SQL:2023 feature ids. Baseline constructs in the version 1
+  scope need identifiers too: CTEs, recursive CTEs, window functions, `FILTER`, grouping sets,
+  `IS DISTINCT FROM`, `LATERAL`, `FETCH ... WITH TIES`, and so on. MariaDB is absent from the
+  research matrix.
+
+### 12.7 Grammar and type coverage not in the version 1 list
+
+- Expression and query constructs omitted from the version 1 bullet list: `IS [NOT] DISTINCT FROM`,
+  `IS [NOT] TRUE/FALSE/UNKNOWN`, `LIKE ... ESCAPE`, `SIMILAR TO`, `EXTRACT`, `POSITION`,
+  `SUBSTRING ... FROM ... FOR`, `OVERLAY`, `TRIM` extended syntax, `COLLATE`, `AT TIME ZONE`,
+  `GROUPING SETS`/`CUBE`/`ROLLUP` and `GROUPING()`, `FILTER (WHERE ...)`, named `WINDOW` clause,
+  `WITH RECURSIVE` `SEARCH`/`CYCLE`, `FETCH ... WITH TIES`/`PERCENT`, `OFFSET ... ROW/ROWS`,
+  `LATERAL`, derived `VALUES`, `TABLE`, quantified `ANY`/`SOME`/`ALL`, aggregate `DISTINCT`,
+  `DATE`/`TIME`/`TIMESTAMP`/`INTERVAL` literals, and `CAST` type forms such as interval
+  qualifiers, time zone, precision and scale.
+- DML standard forms: `INSERT ... DEFAULT VALUES`, `DEFAULT` in values, multi-row `VALUES`,
+  `WITH` on `INSERT`/`UPDATE`/`DELETE`, and row-value assignments. Decide inclusion and tag each
+  construct with `SqlFeature`.
+- Also define multi-statement handling, trailing semicolons, reserved and keyword classification,
+  Unicode delimited identifiers, case folding, three-part names, and identifier length limits.
+
+### 12.8 Integration testing and CI
+
+- R&D unit tests and mutation tests do not prove driver behavior. Add a live matrix for MySQL,
+  MariaDB (if supported), PostgreSQL, and SQLite covering capability profiles, rewriters, prepared
+  statement binding, native buffering, native row prototypes, named adapters, and gateway
+  integration. Container runtime on this machine is wslc, not Docker Desktop.
+
+### 12.9 Errors, backward compatibility, and package metadata
+
+- Define the exception hierarchy and mapping for driver and SQLSTATE errors, parse diagnostics,
+  unsupported features, and invalid builder usage.
+- Define a complete 2.0 removal and BC list for removed interfaces and methods: `quoteValue`,
+  `getName`, `ResultSet::buffer`, direct `Iterator` methods, raw `AdapterInterface::query`, old
+  `Adapter\Platform\*`, and `Sql` if removed.
+- Decide package dependencies (`laminas-servicemanager`, `laminas-stdlib`, optional
+  `laminas-hydrator`, `laminas-eventmanager`) and the `php-db/phpdb` 2.0 composer split.

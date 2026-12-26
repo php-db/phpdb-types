@@ -131,6 +131,8 @@ to that document.
 - **CON-004**: No code generation for the parser and no runtime dependency outside PHP core.
 - **CON-005**: This repository is an R&D sandbox. Breaking changes, renames, and direction changes
   are allowed without BC notice, and nothing is published to Packagist from here.
+- **CON-006**: The open gaps recorded in `docs/architecture.md` section 12 must be resolved and
+  converted into tasks before the affected implementation phase starts.
 - **GUD-001**: Use `match` for discrete node and keyword dispatch instead of chained `if` blocks.
 - **GUD-002**: Use named parameters for methods with more than one argument, and named constructors
   for exceptions (`forUnsupportedFeature`, `forInvalidPlacement`, and similar).
