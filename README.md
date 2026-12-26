@@ -38,10 +38,12 @@ repository is not the final home.
   `RowBufferState` is removed; buffering is owned by `PhpDb\Adapter\Driver\ResultInterface` and
   implemented by each driver's native extension.
 - Native row prototype materialization is planned as an opt-in driver capability for prototypes
-  the extension can populate (PDO `FETCH_CLASS`, mysqli `fetch_object`, pgsql `pg_fetch_object`),
-  including proxy `populate()` classes such as `RowGateway` where the property write path is
-  invoked; custom populate logic and Hydrator strategies keep ResultSet mapping, and cross-pass
-  object identity is not restored.
+  the extension can populate (PDO `FETCH_CLASS` with `constructorArgs` and optional
+  `PDO::FETCH_PROPS_LATE`, mysqli `fetch_object` with constructor order fixed to
+  properties-before-constructor, pgsql `pg_fetch_object`), including proxy `populate()` classes
+  such as `RowGateway` where the property write path is invoked; custom populate logic, constructor
+  constraints, and Hydrator strategies keep ResultSet mapping, and cross-pass object identity is
+  not restored.
 - Security invariant: no PHP value can reach compiled SQL text. Runtime values are always bound
   parameters.
 

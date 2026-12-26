@@ -395,13 +395,22 @@ The native extensions can construct row objects themselves for compatible protot
 optional, driver-provided fast path to evaluate and support where possible, not a replacement for
 the ResultSet mapping contract:
 
-- PDO: `PDOStatement::setFetchMode(PDO::FETCH_CLASS, $class, $constructorArgs)`, optionally with
-  `PDO::FETCH_PROPS_LATE` for constructor-before-properties semantics. `PDO::FETCH_INTO` reuses one
-  object for every fetch and is not a per-row strategy.
+- PDO: `PDOStatement::setFetchMode(PDO::FETCH_CLASS, $class, $constructorArgs)`. `FETCH_CLASS`
+  instantiates a new object per row and calls its constructor. Without a flag, properties are set
+  before the constructor runs. `PDO::FETCH_PROPS_LATE` reverses that order, calling the constructor
+  before setting properties. `constructorArgs` are passed to the constructor (PHP 8.5 adds named
+  argument keys). There is no flag that skips the constructor for a newly fetched `FETCH_CLASS`
+  object. `PDO::FETCH_INTO` updates one existing object without constructing it and reuses that
+  same instance for every fetch, so it is not a per-row strategy. `PDO::FETCH_OBJ` returns
+  `stdClass` and has no custom constructor.
 - mysqli and MariaDB through mysqli: `mysqli_result::fetch_object($class, $constructorArgs)`, or
   `mysqli_stmt::get_result()` followed by `fetch_object()` where mysqlnd is available. A new object
-  is created per fetch.
-- pgsql: `pg_fetch_object($result, $row, $class, $constructorArgs)`.
+  is created per fetch. mysqli has no `FETCH_PROPS_LATE` equivalent: the manual states that
+  properties are set before the constructor is called. `constructor_args` are passed to the
+  constructor, and since PHP 8.3 non-empty arguments for a class without a constructor throw
+  `ValueError`.
+- pgsql: `pg_fetch_object($result, $row, $class, $constructorArgs)`. Constructor arguments and
+  call order need to be confirmed in the driver spike.
 
 Constraints for this fast path:
 
@@ -420,8 +429,14 @@ Constraints for this fast path:
 - Native fetch creates a new object on every fetch. A natively buffered result stores raw rows, and
   rewinding it re-fetches them into new objects, so this fast path does not restore the old
   cross-pass object identity of `HydratingResultSet`.
+- Constructor handling is part of prototype compatibility. The per-result prototype configuration
+  carries the class name, constructor arguments, and whether to set `PDO::FETCH_PROPS_LATE` where
+  the extension supports it. A prototype whose constructor must run with per-row data, or must not
+  run at all, cannot use native fetch; `RowGateway` requires primary key, table, and adapter
+  constructor arguments and needs a driver spike to confirm whether repeating those arguments per
+  row is safe or whether it stays on the ResultSet mapper.
 - Column-to-property mapping differs between extensions: case sensitivity, aliases, typed
-  properties, invalid property names, and constructor timing need per-driver tests.
+  properties, invalid property names, and constructor order and timing need per-driver tests.
 - Incompatible prototypes fall back to the existing `mapRow()` path; the driver capability is
   opt-in and reports whether it accepted the prototype. The factory layer supplies the prototype
   configuration per statement or result and records the chosen configuration surface.
