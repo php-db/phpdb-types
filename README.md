@@ -34,8 +34,9 @@ repository is not the final home.
 - Retained in phpdb 2.0 core: TableGateway, RowGateway, ResultSet, and the Feature system
   (`PhpDb\Feature\FeatureInterface`, `TableGateway\Feature\*`, `RowGateway\Feature\*`). Gateways
   compile the new `PhpDb\Sql\*` AST through `PlatformInterface::compile()`.
-- ResultSet is refactored to `IteratorAggregate` with generators, replacing the hand-rolled
-  `Iterator` position internals while retaining `RowBufferState` and buffering behavior.
+- ResultSet is refactored to `IteratorAggregate` with generators and no userland buffering.
+  `RowBufferState` is removed; buffering is owned by `PhpDb\Adapter\Driver\ResultInterface` and
+  implemented by each driver's native extension.
 - Security invariant: no PHP value can reach compiled SQL text. Runtime values are always bound
   parameters.
 

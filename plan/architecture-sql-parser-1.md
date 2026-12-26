@@ -79,11 +79,18 @@ to that document.
   Gateways compile migrated `PhpDb\Sql\*` AST nodes through `PlatformInterface::compile()` to
   `CompiledStatement` and execute through the driver. No retained class reads
   `PlatformInterface::getName()` or builds raw SQL by string concatenation.
-- **REQ-014**: Refactor `PhpDb\ResultSet\*` to use generators. `ResultSetInterface` extends
-  `IteratorAggregate` and `Countable`; `AbstractResultSet` selects a generator per `RowBufferState`
-  and removes the manual `Iterator` position state and methods while retaining `RowBufferState`
-  and the buffering lifecycle. Preserve `initialize()`, clone, `buffer()`, `isBuffered()`,
-  `getFieldCount()`, `toArray()`, and per-set row mapping and identity semantics.
+- **REQ-014**: Refactor `PhpDb\ResultSet\*` to generators and remove userland buffering.
+  `ResultSetInterface` extends `IteratorAggregate` and `Countable`; `AbstractResultSet` yields
+  `mapRow()` rows from a fresh generator and stores no rows. Remove `buffer()`, `isBuffered()`,
+  `RowBufferState`, `$bufferedRows`, `HOLDS_MAPPED_ROWS`, the manual `Iterator` state and methods.
+  Preserve `initialize()`, clone, `getFieldCount()`, `toArray()`, `getDataSource()`, `count()`
+  delegation, and per-set row shapes. Replayability is a property of the data source.
+- **REQ-015**: Buffering is owned by `PhpDb\Adapter\Driver\ResultInterface`, not ResultSet.
+  `buffer(): void` and `isBuffered(): bool` are the single buffering contract. Drivers map them to
+  native extension buffering: mysqli `store_result()` and `data_seek(0)`, pgsql in-memory result
+  with fetch-position reset, PDO through a native mechanism where its driver provides one or a
+  named unsupported-buffering exception otherwise. There is no userland array fallback.
+  `buffer_results` flows through driver and statement options.
 - **SEC-001**: No public or protected method on parser or platform classes accepts a PHP value and
   returns SQL text. `quoteValue()` and `quoteTrustedValue()` have no counterpart in the new line.
 - **SEC-002**: Every runtime value is an `Argument\Value` node. The emitter writes a placeholder
@@ -121,8 +128,8 @@ to that document.
   wraps a platform and delegates, it never extends a statement node.
 - **PAT-003**: Parser technique is hand-written lexer, recursive descent for statements, and Pratt
   expression parsing.
-- **PAT-004**: ResultSet iteration uses PHP generators behind `IteratorAggregate`; buffering stays
-  governed by `RowBufferState`, and no hand-rolled `Iterator` position state remains.
+- **PAT-004**: ResultSet iteration uses PHP generators behind `IteratorAggregate` and stores no
+  rows; buffering is delegated to `ResultInterface` and the native driver extension.
 
 ## 2. Implementation Steps
 
@@ -231,10 +238,11 @@ to that document.
 | TASK-040 | Import the `phpdb-parser` history into the `phpdb` `2.0.x` branch with a history-preserving method: a `git subtree` merge of the R&D repository or an equivalent merge commit that retains the R&D commit ancestry. Record the exact procedure and resulting merge commit hash in `docs/viability.md`. | | |
 | TASK-041 | In `phpdb` branch `2.0.x`, move the parser source to its final paths, update `composer.json` autoload and scripts, remove the old `PhpDb\Sql\*` classes and old platform decorators, update adapters and core execution to consume `CompiledStatement`, and update driver packages to register their `PhpDb\<Driver>\Container\SqlPlatformFactory` with `PhpDb\<Driver>\ConfigProvider`. Remove any `getName()` from platform interfaces and classes. | | |
 | TASK-042 | In `phpdb` branch `2.0.x`, retain and adapt named adapter support: `PhpDb\Container\AbstractAdapterInterfaceFactory` registered under `abstract_factories` in `PhpDb\ConfigProvider`, config entries under `PhpDb\ConfigProvider::NAMED_ADAPTER_KEY` (`adapters`). Each named adapter builds its own driver and platform through `PhpDb\<Driver>\Container\SqlPlatformFactory`, with no global `PlatformInterface::class` alias. Add tests configuring `ReadAdapter` and `WriteAdapter`, asserting separate adapters and platform instances, capabilities matching each adapter's driver and `ServerVersion`, resolution by service name as used by webware message bus handlers, and absence of `PlatformInterface::getName()`. | | |
-| TASK-043 | In `phpdb` branch `2.0.x`, refactor `PhpDb\ResultSet\*` to generators: make `ResultSetInterface` extend `IteratorAggregate` and `Countable`, implement `getIterator(): Traversable` returning a generator selected by `RowBufferState`, and remove only the hand-rolled `Iterator` internals (`rewind`, `valid`, `next`, `key`, `current`, `$position`, `$sourcePosition`, `$readsDirectly`, `$storesRows`, `$storesMappedRows`). Retain `RowBufferState` (`Pending`, `Storing`, `Passthrough`, `Disabled`), `$bufferedRows`, and the buffering lifecycle and exceptions. Preserve `initialize()`, clone, `buffer()`, `isBuffered()`, `getFieldCount()`, `toArray()`, `getDataSource()`, and per-set behavior for `ResultSet`, `ArrayResultSet`, `ObjectResultSet`, `HydratingResultSet`, and `RowPrototypeResultSet`. | | |
+| TASK-043 | In `phpdb` branch `2.0.x`, refactor `PhpDb\ResultSet\*` to generators and remove userland buffering: make `ResultSetInterface` extend `IteratorAggregate` and `Countable`; implement `AbstractResultSet::getIterator(): Traversable` as a fresh generator that maps each source row through `mapRow()`; remove `buffer()`, `isBuffered()`, `RowBufferState`, `$bufferedRows`, `HOLDS_MAPPED_ROWS`, the derived buffering booleans, and the manual `rewind`, `valid`, `next`, `key`, `current` methods and position fields. Preserve `initialize()`, clone, `getFieldCount()`, `toArray()`, `getDataSource()`, `count()` delegation, and row shapes for `ResultSet`, `ArrayResultSet`, `ObjectResultSet`, `HydratingResultSet`, and `RowPrototypeResultSet`. `HydratingResultSet` rehydrates per pass; the old same-object identity across passes is dropped. | | |
 | TASK-044 | In `phpdb` branch `2.0.x`, retain `PhpDb\TableGateway\*`, `PhpDb\RowGateway\*`, and `PhpDb\Feature\FeatureInterface` with historical namespaces. Adapt `AbstractTableGateway`, `TableGateway`, `AbstractRowGateway`, and `RowGateway` to build migrated `PhpDb\Sql\*` AST nodes and compile them through `PlatformInterface::compile()` to `CompiledStatement`, then prepare and execute through the driver. Adapt `TableGateway\Feature\*` and `RowGateway\Feature\*` (`FeatureSet`, `AbstractFeature`, `EventFeature`, `GlobalAdapterFeature`, `MetadataFeature`, `PrimaryReplicaFeature`, `MasterSlaveFeature`, `RowGatewayFeature`, `SequenceFeature`) to the new contracts. Replace `SequenceFeature` platform-name branching and raw SQL with `SqlFeature` capabilities and AST-built statements. Map read/write split features to named adapters where applicable. | | |
-| TASK-045 | Add and port regression tests for retained components in `phpdb` branch `2.0.x`: `test/unit/ResultSet/` and `test/integration/ResultSet/` for unbuffered single pass, buffered repeated passes, row identity rules, count, field count, empty source, and buffering misuse exceptions; `test/unit/TableGateway/`, `test/unit/RowGateway/`, and integration tests for select/insert/update/delete, `RowGateway::save()`/`delete()`, `FeatureSet` hooks, `RowGatewayFeature` with `RowPrototypeResultSet`, `EventFeature`, `MetadataFeature`, `PrimaryReplicaFeature`, and `SequenceFeature`; named adapter tests with gateways in a read/write configuration. | | |
-| TASK-046 | Run the full phpdb verification on branch `2.0.x`: `composer check`, unit and integration suites, driver platform tests, named adapter tests, ResultSet generator tests, and retained gateway and feature tests. Confirm the R&D commit ancestry is visible in `git log 2.0.x` and mark the R&D phase complete in `docs/viability.md`. | | |
+| TASK-045 | Add and port regression tests for retained components in `phpdb` branch `2.0.x`: `test/unit/ResultSet/` and `test/integration/ResultSet/` for single pass over one-shot sources, repeated passes over arrays and natively buffered driver results, second-pass failure over unbuffered sources, row shapes, count, field count, empty source, and absence of a ResultSet buffer API; `test/unit/TableGateway/`, `test/unit/RowGateway/`, and integration tests for select/insert/update/delete, `RowGateway::save()`/`delete()`, `FeatureSet` hooks, `RowGatewayFeature` with `RowPrototypeResultSet`, `EventFeature`, `MetadataFeature`, `PrimaryReplicaFeature`, and `SequenceFeature`; named adapter tests with gateways in a read/write configuration. | | |
+| TASK-046 | In `phpdb` branch `2.0.x` and the driver packages, make `PhpDb\Adapter\Driver\ResultInterface` the single buffering owner: keep `buffer(): void` and `isBuffered(): bool` as the contract. mysqli uses native `store_result()` and `data_seek(0)` and throws when buffering is requested after iteration started; pgsql reports `isBuffered()` true and resets the fetch position on rewind; PDO uses a native mechanism where its driver provides one or throws a named unsupported-buffering exception instead of a silent no-op. Keep the `buffer_results` option flowing through driver and statement construction. Add driver Result buffering tests. | | |
+| TASK-047 | Run the full phpdb verification on branch `2.0.x`: `composer check`, unit and integration suites, driver platform tests, named adapter tests, ResultSet generator tests, driver buffering tests, and retained gateway and feature tests. Confirm the R&D commit ancestry is visible in `git log 2.0.x` and mark the R&D phase complete in `docs/viability.md`. | | |
 
 ## 3. Alternatives
 
@@ -299,9 +307,12 @@ to that document.
   `src/ResultSet/AbstractResultSet.php`, `src/ResultSet/ResultSet.php`,
   `src/ResultSet/ArrayResultSet.php`, `src/ResultSet/HydratingResultSet.php`,
   `src/ResultSet/ObjectResultSet.php`, `src/ResultSet/RowPrototypeResultSet.php`,
-  `src/ResultSet/RowPrototypeInterface.php`, retaining `src/ResultSet/RowBufferState.php`.
+  `src/ResultSet/RowPrototypeInterface.php`; `src/ResultSet/RowBufferState.php` is removed.
 - **FILE-014**: phpdb 2.0 core retained gateway and feature files: `src/TableGateway/**`,
   `src/RowGateway/**`, `src/Feature/FeatureInterface.php`.
+- **FILE-015**: Buffering contract files: `src/Adapter/Driver/ResultInterface.php`,
+  `src/Adapter/Driver/Pdo/Result.php`, `phpdb-mysql/src/Result.php`, `phpdb-mysql/src/Statement.php`,
+  `phpdb-pgsql/src/Result.php`, and driver Result buffering tests.
 
 ## 6. Testing
 
@@ -327,13 +338,15 @@ to that document.
   `AbstractAdapterInterfaceFactory` resolve to separate adapters with separate platform instances;
   capabilities match each adapter's driver and `ServerVersion`; resolution by service name works
   for read/write split usage; `PlatformInterface` and platform classes expose no `getName()`.
-- **TEST-015**: ResultSet generator tests: unbuffered single pass, buffered repeated passes,
-  `RowBufferState` transitions (`Pending` to `Storing`, `Pending` to `Disabled`, `Passthrough` for
-  arrays and buffered results), row identity rules per concrete result set, count, field count,
-  empty source, and buffering misuse exceptions.
+- **TEST-015**: ResultSet generator tests: single pass over one-shot sources, repeated passes over
+  arrays and natively buffered driver results, second-pass failure on unbuffered sources, row
+  shapes per concrete result set, count, field count, empty source, and no ResultSet buffer API.
 - **TEST-016**: Retained component tests: TableGateway and RowGateway operations through
   `CompiledStatement`, FeatureSet hooks, all retained TableGateway and RowGateway features, and
   named adapters used by gateways in read/write split configurations.
+- **TEST-017**: Driver buffering tests: `ResultInterface::buffer()` and `isBuffered()` for mysqli
+  (`store_result`, `data_seek`), pgsql (in-memory result, fetch-position reset), PDO (native
+  mechanism or named unsupported-buffering exception), and the `buffer_results` option path.
 
 ## 7. Risks & Assumptions
 
@@ -353,16 +366,22 @@ to that document.
   are collected during emission and the emitter asserts placeholder count equals parameter count.
 - **RISK-007**: R&D code may not transplant cleanly into the phpdb repository. Mitigation: keep
   the `PhpDb\Sql\` namespace and no dependency on old phpdb, list every final change in Phase 8,
-  and verify the migrated branch in TASK-046.
+  and verify the migrated branch in TASK-047.
 - **RISK-008**: Named adapters using different drivers or server versions could resolve the wrong
   platform or share one platform instance. Mitigation: no global `PlatformInterface` alias,
   per-adapter `SqlPlatformFactory` resolution, and TEST-014.
-- **RISK-009**: Replacing `Iterator` with `IteratorAggregate` in ResultSet breaks callers that call
-  `rewind()`, `valid()`, `next()`, `key()`, or `current()` directly. Mitigation: audit phpdb and
-  webware usages during TASK-043, document the 2.0 breaking change, and cover generator and
-  `RowBufferState` behavior in TEST-015.
+- **RISK-009**: Replacing `Iterator` with `IteratorAggregate` in ResultSet and removing its
+  `buffer()` and `isBuffered()` methods breaks callers that use direct iterator methods or buffer
+  result sets. Mitigation: audit phpdb and webware usages during TASK-043, document the 2.0
+  breaking change, cover generator behavior in TEST-015, and direct callers to
+  `ResultInterface::buffer()` or the driver `buffer_results` option.
 - **RISK-010**: Retained features depend on removed platform names or raw SQL, especially
   `SequenceFeature`. Mitigation: capability-based AST implementation in TASK-044 and TEST-016.
+- **RISK-011**: Native buffering differs by driver; PDO may have no rewindable statement, and
+  `HydratingResultSet` loses cross-pass object identity when ResultSet stops caching mapped rows.
+  Mitigation: native capability tests in TEST-017, an explicit unsupported-buffering exception
+  instead of a silent no-op, documented driver capabilities, and explicit caller or subclass
+  memoization where identity is required.
 - **ASSUMPTION-001**: The phpdb 2.0 branch removes its old `PhpDb\Sql\*` classes, incorporates
   the migrated parser code, and its adapters execute only prepared statements built from
   `CompiledStatement`.
@@ -376,8 +395,8 @@ to that document.
   in phpdb core, and read/write split consumers such as webware message bus handlers resolve the
   named adapter service by name.
 - **ASSUMPTION-006**: TableGateway, RowGateway, ResultSet, and Feature remain part of phpdb core in
-  2.0, and changing `ResultSetInterface` to `IteratorAggregate` is acceptable as a 2.0 major
-  breaking change.
+  2.0, and changing `ResultSetInterface` to `IteratorAggregate` while moving buffering from
+  ResultSet to `ResultInterface` are acceptable as 2.0 major breaking changes.
 
 ## 8. Related Specifications / Further Reading
 

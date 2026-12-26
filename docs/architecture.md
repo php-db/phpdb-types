@@ -27,9 +27,8 @@ The package owns:
 
 The package does not own adapters, drivers, connections, result sets, table gateways, or row
 gateways. Those are retained in phpdb core with their historical names, consume `CompiledStatement`,
-and are planned in section 9. ResultSet is refactored to use generators instead of hand-rolled
-iterator mechanics during the 2.0 migration, while retaining `RowBufferState` and buffering
-behavior.
+and are planned in section 9. ResultSet is refactored to generators with no userland buffering;
+buffering belongs to `PhpDb\Adapter\Driver\ResultInterface` and each driver's native extension.
 
 ## 2. Namespace and naming
 
@@ -339,39 +338,56 @@ Adaptation rules:
 
 ### ResultSet as generators
 
-The 0.6.x `AbstractResultSet` hand-rolls `Iterator` with `$position`, `$sourcePosition`,
-`$readsDirectly`, `$storesRows`, `$storesMappedRows`, `$bufferedRows`, and manual `rewind()`,
-`valid()`, `next()`, `key()`, and `current()` methods. The 2.0 ResultSet replaces the manual
-iterator with `IteratorAggregate` and generators while retaining `RowBufferState` and the buffering
-lifecycle it describes:
+The 0.6.x `AbstractResultSet` hand-rolls `Iterator` and also buffers rows in userland. It carries
+`RowBufferState`, `$position`, `$sourcePosition`, `$readsDirectly`, `$storesRows`,
+`$storesMappedRows`, `$bufferedRows`, and manual `rewind()`, `valid()`, `next()`, `key()`, and
+`current()` methods. The 2.0 ResultSet replaces the manual iterator with `IteratorAggregate` and
+generators and removes userland buffering entirely:
 
 - `ResultSetInterface` extends `IteratorAggregate` and `Countable`. `getIterator(): Traversable`
-  returns a generator; `foreach`, `iterator_to_array()`, and `toArray()` consume it.
-- `RowBufferState` (`Pending`, `Storing`, `Passthrough`, `Disabled`) is retained. Buffering is a
-  lifecycle, not an iterator mechanic: `Pending` allows `buffer()` before iteration, `Storing`
-  buffers rows as they are read for later passes, `Passthrough` applies when the source is already
-  its own buffer (an array or a buffered `ResultInterface`), and `Disabled` is settled when
-  iteration begins unbuffered. `buffer()`, `isBuffered()`, `initialize()`, and their transitions
-  and exceptions keep the historical behavior.
-- `AbstractResultSet` selects a generator per state. The data source is resolved to an `Iterator`
-  (arrays become `ArrayIterator`), each raw row passes through `mapRow()`, and rows are yielded.
-  The `Storing` generator holds rows in `$bufferedRows` as they are read and yields them again on
-  every later iteration. The `Passthrough` generator iterates the source directly. The `Disabled`
-  and `Pending` paths yield one pass and cannot start buffering once iteration has begun.
-- Row identity semantics are preserved: `ResultSet` maps fresh rows on each buffered pass;
-  `HydratingResultSet` hands out the same hydrated objects on later buffered passes;
-  `RowPrototypeResultSet` clones the prototype per raw row; `ArrayResultSet` yields arrays;
-  `ObjectResultSet` passes object rows through untouched. The `HOLDS_MAPPED_ROWS` distinction is
-  retained and determines whether the `Storing` generator buffers raw or mapped rows.
-- `getFieldCount()` peeks the first row once through the generator and caches the count.
-  `count()` returns the buffered count or the `Countable` data source count. `initialize()` and
-  clone semantics are preserved so TableGateway can keep cloning its result set prototype and
-  calling `initialize($result)`.
-- The manual iterator state is removed: `$position`, `$sourcePosition`, the derived booleans
-  `$readsDirectly`, `$storesRows`, and `$storesMappedRows`, and the manual `rewind()`, `valid()`,
-  `next()`, `key()`, and `current()` methods. Direct calls to those methods on a result set are not
-  part of the 2.0 API; this is a 2.0 major-version change and affected callers in phpdb and
-  webware are audited during migration.
+  returns a fresh generator; `foreach`, `iterator_to_array()`, and `toArray()` consume it.
+- `ResultSet` has no buffering API and stores no rows. `buffer()`, `isBuffered()`,
+  `RowBufferState`, `$bufferedRows`, `HOLDS_MAPPED_ROWS`, and the derived buffering booleans are
+  removed. Replayability is a property of the data source, not of the result set.
+- `AbstractResultSet::getIterator()` resolves the data source to an iterable and yields
+  `mapRow($row)` for each raw row. An array source can be traversed again. A `ResultInterface`
+  source can be traversed again only when the driver buffered it natively; otherwise the second
+  traversal surfaces the driver's rewind failure or the generator's already-consumed error. The
+  ResultSet does not catch it and does not fall back to userland storage.
+- Buffering is owned by `PhpDb\Adapter\Driver\ResultInterface`. It keeps `buffer(): void` and
+  `isBuffered(): bool` as the single buffering contract. `buffer()` must be called before
+  iteration and asks the driver to switch the native result into a rewindable state;
+  `isBuffered()` reports whether the result can be traversed again. Drivers implement this with
+  the extension where one exists:
+
+| Driver | Native buffering |
+|---|---|
+| mysqli | `mysqli_stmt::store_result()` for an unbuffered statement result, `mysqli_result` buffered by default, `data_seek(0)` to rewind. Unbuffered `use_result` remains one-pass. |
+| pgsql | The libpq result is already held in memory; `isBuffered()` reports true and `rewind()` resets the fetch position. |
+| PDO | PDO has no general statement rewind API. A PDO result uses a native mechanism where its driver provides one; otherwise `buffer()` throws a named unsupported-buffering exception rather than silently doing nothing or copying rows in userland. |
+
+- Buffering requested at execution time flows through the driver or statement `buffer_results`
+  option, for example `PhpDb\Mysql\Statement` calling `store_result()`. Code that previously called
+  `$resultSet->buffer()` requests buffering on the `ResultInterface` before wrapping it, or through
+  the adapter or driver option. TableGateway and RowGateway expose no ResultSet-level buffering.
+- Row mapping runs on each generator pass. `ResultSet`, `ArrayResultSet`, `ObjectResultSet`, and
+  `RowPrototypeResultSet` keep their row shapes, and `RowPrototypeResultSet` clones the prototype
+  per raw row. `HydratingResultSet` rehydrates on each pass; the old guarantee that a buffered
+  pass handed out the same hydrated object instances was a side effect of userland buffering and
+  is dropped in 2.0. If identity across passes is required, it is explicit caller or subclass
+  memoization, not ResultSet buffering.
+- `getFieldCount()` uses `ResultInterface::getFieldCount()` for a driver result source, derives
+  from the first row for arrays and other iterables, and does not consume an unbuffered driver
+  result to discover it.
+- `count()` delegates to the `Countable` data source. Driver results report their native buffered
+  row count and throw where the driver cannot count an unbuffered result; arrays count directly.
+  A non-countable iterable has no count without consuming it.
+- `initialize()` and clone semantics are preserved so TableGateway can keep cloning its result set
+  prototype and calling `initialize($result)`.
+- The manual iterator state is removed: `$position`, `$sourcePosition`, the derived booleans, and
+  the manual `rewind()`, `valid()`, `next()`, `key()`, and `current()` methods. Direct calls to
+  those methods on a result set are not part of the 2.0 API; this is a 2.0 major-version change
+  and affected callers in phpdb and webware are audited during migration.
 
 ## 10. Migration from 0.6.x to 2.0
 
@@ -390,7 +406,8 @@ migrates into `php-db/phpdb` branch `2.0.x` with git history preserved.
 | `PhpDb\Sql\Platform\*` | `PhpDb\Sql\Platform\*` strategy and true decorators; driver platforms live in driver packages; `PlatformInterface::getName()` is removed |
 | `PhpDb\Sql\Sql::prepareStatementForSqlObject()` | `PlatformInterface::compile()` returns `CompiledStatement`; the driver `prepare()` consumes it |
 | `PhpDb\Container\AbstractAdapterInterfaceFactory` | retained for named adapters; each named adapter resolves its own driver and platform through `PhpDb\<Driver>\Container\SqlPlatformFactory` |
-| `PhpDb\ResultSet\*` | retained; `ResultSetInterface` becomes `IteratorAggregate` with generators; `RowBufferState` and buffering semantics retained; manual iterator internals removed |
+| `PhpDb\ResultSet\*` | retained; `ResultSetInterface` becomes `IteratorAggregate` with generators; `buffer()`, `isBuffered()`, `RowBufferState`, and userland row buffering are removed; manual iterator internals are removed |
+| `PhpDb\Adapter\Driver\ResultInterface` | retained as the single buffering contract (`buffer()`, `isBuffered()`); drivers map it to native extension buffering; unsupported native buffering fails explicitly |
 | `PhpDb\TableGateway\*`, `PhpDb\RowGateway\*`, `PhpDb\Feature\FeatureInterface` | retained; gateways compile `PhpDb\Sql\*` AST to `CompiledStatement`; features drop platform-name branching and raw SQL |
 
 `phpdb-sql92` is not migrated and is not part of the 2.x/3.x line.
@@ -408,8 +425,14 @@ migrates into `php-db/phpdb` branch `2.0.x` with git history preserved.
 - Named adapter tests configure `ReadAdapter` and `WriteAdapter` through the abstract factory and
   assert separate adapters, separate platform instances, and capabilities matching each adapter's
   driver and `ServerVersion`.
-- ResultSet generator tests cover unbuffered single-pass iteration, buffered repeated passes, row
-  identity rules, field count, count, empty sources, and the exceptions for misused buffering.
+- ResultSet generator tests cover single-pass iteration over one-shot sources, repeated passes over
+  arrays and natively buffered driver results, second-pass failures on unbuffered sources, row
+  shapes per concrete result set, field count, count, and empty sources.
+- Driver buffering tests cover `ResultInterface::buffer()` and `isBuffered()` for mysqli
+  (`store_result`, `data_seek`), pgsql (in-memory result, position reset), and PDO (native
+  mechanism or the named unsupported-buffering exception), plus the `buffer_results` option path.
+- API tests assert `ResultSetInterface` and result set classes expose no `buffer()` or
+  `isBuffered()` method and `RowBufferState` no longer exists.
 - Retained gateway tests cover TableGateway select/insert/update/delete, RowGateway save/delete,
   FeatureSet hooks, RowGatewayFeature with `RowPrototypeResultSet`, EventFeature, MetadataFeature,
   PrimaryReplicaFeature, and SequenceFeature without any platform-name lookup.
