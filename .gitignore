@@ -1,0 +1,9 @@
+/.phpunit.cache
+/.phpunit.result.cache
+/phpunit.xml
+/vendor/
+/clover.xml
+/test/coverage/
+/infection.json5
+/infection.log
+/summary.log
