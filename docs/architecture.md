@@ -20,12 +20,20 @@ the AST and builder model.
 
 The package owns:
 
-- the lexer, parser, and AST for the supported SQL:2023 subset
+- the lexer, parser, and AST for the supported standard SQL surface up to SQL:2023
 - the `PhpDb\Sql\*` AST nodes and fluent construction API migrated from phpdb
 - `PlatformInterface`, the compilation strategy implemented by each driver package
-- `AbstractPlatform`, the standard SQL:2023 renderer shared by all platforms
+- `AbstractPlatform`, the standard SQL renderer shared by all platforms: SQL-92 core is the
+  mandatory baseline, and constructs added in later standard editions are optional tagged features
 - `CompiledStatement`, the SQL text and parameter container produced by compilation
 - the capability model keyed by SQL feature ids
+
+SQL:2023 is the source of the accepted standard syntax and the newest feature ids, not the
+conformance baseline. SQL-92 core (`SqlFeature::CORE`) is the baseline every platform must render
+natively. SQL:1999 through SQL:2023 constructs are layered on top as optional `SqlFeature` nodes
+that a platform either supports, rewrites, or rejects through `GuardPlatform`. This also explains
+why the old `PhpDb\Adapter\Platform\Sql92` class is removed while SQL-92 remains the baseline: the
+class was the legacy adapter platform implementation, not the standard baseline itself.
 
 The package does not own adapters, drivers, connections, result sets, table gateways, or row
 gateways. Those are retained in phpdb core with their historical names, consume `CompiledStatement`,
@@ -58,7 +66,7 @@ Historical names are retained at the root.
 | Sort direction enum | `\SortDirection` (global) | built-in PHP 8.6 enum from RFC `enum SortDirection`; php-db supplies a verbatim polyfill for PHP 8.3 to 8.5, deprecated once the minimum PHP version reaches 8.6 |
 | DDL | `PhpDb\Sql\Ddl\CreateTable`, `AlterTable`, `DropTable`, `Column\*`, `Constraint\*` | migrated from phpdb |
 | Platform strategy | `PhpDb\Sql\Platform\PlatformInterface` | new contract replacing the decorator platform |
-| Base platform | `PhpDb\Sql\Platform\AbstractPlatform` | standard SQL:2023 renderer |
+| Base platform | `PhpDb\Sql\Platform\AbstractPlatform` | standard SQL renderer; SQL-92 core baseline, later-edition constructs tagged optional |
 | Platform decorator | `PhpDb\Sql\Platform\PlatformDecoratorInterface` | true decorator wrapping a platform |
 | Compiled output | `PhpDb\Sql\CompiledStatement` | replaces the string plus side-channel quoting of `getSqlString()` |
 | Driver platform | `PhpDb\Mysql\Sql\Platform`, `PhpDb\Pgsql\Sql\Platform`, `PhpDb\Sqlite\Sql\Platform` | each driver package owns its own root namespace: `phpdb-mysql` is `PhpDb\Mysql\*`, `phpdb-pgsql` is `PhpDb\Pgsql\*`, `phpdb-sqlite` is `PhpDb\Sqlite\*` |
@@ -231,10 +239,12 @@ Two decorators ship with the parser:
 - `PhpDb\Sql\Platform\GuardPlatform`: validates the rewritten AST against the capability set
   and placement rules, then delegates.
 
-`AbstractPlatform` is the standard SQL:2023 renderer. It has one protected `process*` method per
-node type, writes placeholders through a `CompileContext`, and has no value-quoting method. A
-driver platform subclasses it and overrides only token-level differences: identifier quoting,
-placeholder token, operator spelling, function names, type names.
+`AbstractPlatform` is the standard SQL renderer. SQL-92 core is its mandatory output baseline;
+constructs from SQL:1999 through SQL:2023 are rendered in standard form when present and carry an
+optional `SqlFeature` tag. It has one protected `process*` method per node type, writes placeholders
+through a `CompileContext`, and has no value-quoting method. A driver platform subclasses it and
+overrides only token-level differences: identifier quoting, placeholder token, operator spelling,
+function names, type names.
 
 ```php
 namespace PhpDb\Mysql\Sql;
@@ -267,13 +277,14 @@ final class Platform extends AbstractPlatform
 }
 ```
 
-`Capabilities` answers `supports(SqlFeature $feature): bool` and `maxParameters(): int`, where
-`SqlFeature` is a backed enum whose cases cover `CORE` (SQL-92 mandatory constructs) and every
-optional construct tagged across SQL-92 through SQL:2023 (for example `F292` for
-`UNIQUE NULLS NOT DISTINCT`, `T054` for `GREATEST` and `LEAST`, `T626` for `ANY_VALUE`, `T662` for
-underscore numeric literals, and baseline cases for CTEs, recursive CTEs, window functions,
-`FILTER`, grouping sets, and `IS DISTINCT FROM`). Every optional AST node carries its `SqlFeature`;
-`CORE` nodes are never rejected.
+`Capabilities` answers `supports(SqlFeature $feature): bool` and `maxParameters(): int`. SQL-92
+core is the baseline: `SqlFeature::CORE` covers mandatory SQL-92 constructs, every platform
+supports it, and `GuardPlatform` never rejects it. Every construct added by SQL:1999 through
+SQL:2023 is an optional `SqlFeature` case (for example `F292` for
+`UNIQUE NULLS NOT DISTINCT`, `T054` for `GREATEST` and `LEAST`, `T626` for `ANY_VALUE`, `T662` for underscore numeric literals,
+plus cases for CTEs, recursive CTEs, window functions, `FILTER`, grouping sets, `IS DISTINCT FROM`,
+and the other later-edition constructs). Every optional AST node carries its `SqlFeature` and is
+checked against the platform capability set, then supported, rewritten, or rejected.
 
 Driver capability classes offer `forVersion(ServerVersion): Capabilities` and
 `forConnection(DriverInterface $driver, ServerVersion $version): Capabilities`. The connection
@@ -375,7 +386,11 @@ return [
 
 ## 8. Parser scope for version 1
 
-Input is standard SQL:2023 only. Dialect SQL is output only.
+Input is standard SQL syntax through SQL:2023 only; platform dialect SQL is output only and never
+parsed back. The conformance baseline is SQL-92 core (`SqlFeature::CORE`): every platform must
+render SQL-92 core natively. Constructs added in SQL:1999 through SQL:2023 are accepted by the
+parser and AST as optional, capability-tagged features; a platform supports, rewrites, or rejects
+them according to its `Capabilities`. SQL:2023 is the feature vocabulary, not the required floor.
 
 ### Version 1 grammar
 
@@ -671,7 +686,7 @@ migrates into `php-db/phpdb` branch `2.0.x` with git history preserved.
 | `PhpDb\Sql\Ddl\*` | `PhpDb\Sql\Ddl\*` AST nodes rendered by platforms |
 | `PhpDb\Sql\Platform\*` | `PhpDb\Sql\Platform\*` strategy and true decorators; driver platforms live in driver packages; `PlatformInterface::getName()` is removed |
 | Historical statement facade (`PhpDb\Sql` class with `select()`, `insert()`, `update()`, `delete()`, `prepareStatementForSqlObject()`) | `PhpDb\Sql\QueryBuilder` with `select()`, `insert()`, `update()`, `delete()`, and `compile(SqlInterface): CompiledStatement`; no class named `Sql` is added under `PhpDb\Sql` |
-| `PhpDb\Adapter\Platform\PlatformInterface`, `Adapter\Platform\AbstractPlatform`, `Adapter\Platform\Sql92`, driver `AdapterPlatform` classes | removed; the single platform contract is `PhpDb\Sql\Platform\PlatformInterface`; identifier quoting for internals uses `AbstractPlatform::quoteIdentifier(Argument\Identifier)` |
+| `PhpDb\Adapter\Platform\PlatformInterface`, `Adapter\Platform\AbstractPlatform`, `Adapter\Platform\Sql92`, driver `AdapterPlatform` classes | removed as legacy classes; this does not remove SQL-92 as the baseline, which is `SqlFeature::CORE`. The single platform contract is `PhpDb\Sql\Platform\PlatformInterface`; identifier quoting for internals uses `AbstractPlatform::quoteIdentifier(Argument\Identifier)` |
 | `PhpDb\Adapter\ParameterContainer` | removed; the single parameter container is `PhpDb\Sql\ParameterContainer` of `Argument\Value` nodes |
 | `AdapterInterface::query(string)`, `executeQuery(string)`, `prepareQuery(string)`, `createStatement(?string)`, `getHelpers()`, `ConnectionInterface::execute(string)` | removed; callers use `prepareStatement(CompiledStatement)` or `executeStatement(CompiledStatement)`; `StatementInterface::prepare()` and `execute()` take no SQL or parameter arguments |
 | `PhpDb\Container\AbstractAdapterInterfaceFactory`, `AdapterInterfaceFactory`, `PhpDb\Adapter\Platform\PlatformResolver` | retained; each adapter resolves its platform through the resolver, which maps driver class to `PhpDb\<Driver>\Container\SqlPlatformFactory` from the merged `platform_factories` config |
@@ -682,7 +697,9 @@ migrates into `php-db/phpdb` branch `2.0.x` with git history preserved.
 | `PhpDb\Metadata\*` and driver `Metadata\Source` | retained; metadata queries are AST-built and compiled; fixed driver catalog fragments use `TrustedSql` inside the driver package; runtime names and values are identifiers and parameters |
 | `PhpDb\Adapter\Profiler\Profiler`, `ProfilerInterface`, `ProfilerAwareInterface` | retained; `ProfileShape` records compiled SQL and `ParameterContainer`; Tracy consumers read the same keys |
 
-`phpdb-sql92` is not migrated and is not part of the 2.x/3.x line.
+`phpdb-sql92` is the old conformance platform package and is not migrated; it is not part of the
+2.x/3.x line. SQL-92 as the standard baseline remains, expressed as `SqlFeature::CORE` in the
+parser platform architecture.
 
 ## 11. Verification and enforcement
 
@@ -835,10 +852,11 @@ The former open gaps are settled as follows. The normative details are in the re
   runtime profile facts. `phpdb-mysql` treats MariaDB as a flavor of its MySQL capability set
   selected from the detected version string. MySQL `sql_mode` differences are normalized by
   deterministic output (backticks, `CONCAT(...)`, quote doubling) rather than capability checks.
-- `SqlFeature` includes `CORE` for SQL-92 mandatory constructs and cases for every optional
-  construct from SQL-92 through SQL:2023, including baseline CTEs, recursive CTEs, windows,
-  `FILTER`, grouping sets, and `IS DISTINCT FROM`. Every optional AST node is tagged; `CORE` is
-  never rejected. `Capabilities` also exposes `maxParameters()`.
+- SQL-92 core is the mandatory baseline (`SqlFeature::CORE`, never rejected, every platform
+  supports it). SQL:2023 supplies the newest feature ids and syntax, but SQL:1999 through SQL:2023
+  constructs are optional capability-tagged features, including CTEs, recursive CTEs, windows,
+  `FILTER`, grouping sets, and `IS DISTINCT FROM`. Every optional AST node is tagged and checked
+  against `Capabilities`; `Capabilities` also exposes `maxParameters()`.
 
 ### 12.7 Grammar and type coverage
 

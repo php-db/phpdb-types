@@ -15,9 +15,12 @@ tags: [architecture, feature, parser, sql, security]
 This plan is R&D for phpdb 2.0 in the private `php-db/phpdb-parser` repository. The repository is a
 viability sandbox: design, names, and package layout may change direction freely, and nothing is
 published or promised as stable API. The goal is to prove the greenfield SQL layer viable: lexer,
-parser, AST, builder API, platform compilation contract, standard SQL:2023 renderer, and
-capability model. The former `PhpDb\Sql\*` classes are redesigned here as the AST and builder
-model. The 0.6.x builder, the old decorator platform, and `phpdb-sql92` are not carried forward.
+parser, AST, builder API, platform compilation contract, standard SQL renderer, and capability
+model. SQL-92 core is the mandatory baseline; SQL:1999 through SQL:2023 constructs are layered on
+top as optional capability-tagged features, and SQL:2023 is the accepted syntax surface and newest
+feature vocabulary rather than the required floor. The former `PhpDb\Sql\*` classes are redesigned
+here as the AST and builder model. The 0.6.x builder, the old decorator platform, and
+`phpdb-sql92` are not carried forward.
 There is no compatibility bridge. Dialect packages supply the per-driver platform strategy.
 
 When viability is proven, Phase 8 creates branch `2.0.x` in `php-db/phpdb` and migrates the code
@@ -37,8 +40,10 @@ to that document.
   `Ddl\*`), `Lexer`, `StatementParser`, `ExpressionParser`, the fluent AST builder API,
   `PlatformInterface`, `AbstractPlatform`, `CompiledStatement`, `ParameterContainer`,
   `Capabilities`, and `SqlFeature`.
-- **REQ-003**: Parser input is standard SQL:2023 only. Dialect SQL is output only and is never
-  parsed back.
+- **REQ-003**: Parser input is standard SQL syntax through SQL:2023 only; dialect SQL is output
+  only and is never parsed back. SQL-92 core (`SqlFeature::CORE`) is the mandatory conformance
+  baseline every platform must render; SQL:1999 through SQL:2023 constructs are optional
+  `SqlFeature` features that a platform supports, rewrites, or rejects via `Capabilities`.
 - **REQ-004**: Compilation output is `CompiledStatement`, carrying SQL text with placeholders and a
   positional `ParameterContainer`. The new adapter path prepares and executes it.
 - **REQ-005**: Driver packages each own their root namespace: `phpdb-mysql` supplies
@@ -149,8 +154,9 @@ to that document.
   `sqlite_version()`) cached on the connection; `capabilities` may override. Driver
   `Capabilities::forConnection()` inspects runtime facts; `phpdb-mysql` handles MariaDB as a
   capability flavor from the version string; MySQL `sql_mode` differences are normalized by
-  deterministic output. `SqlFeature` includes `CORE` and every baseline and optional feature
-  through SQL:2023; every optional AST node is tagged; `Capabilities::maxParameters()` is enforced.
+  deterministic output. `SqlFeature::CORE` is the mandatory SQL-92 baseline; every SQL:1999
+  through SQL:2023 construct is an optional tagged feature; every optional AST node is checked
+  against `Capabilities`; `Capabilities::maxParameters()` is enforced.
 - **REQ-023**: `StatementParser::parse()` accepts exactly one statement with optional whitespace
   and at most one trailing semicolon; extra tokens throw `ParseException::forTrailingToken()`.
   Keywords use a reserved and non-reserved table; identifiers preserve spelling and quoted flag
@@ -199,8 +205,10 @@ to that document.
   of phpdb core into this package, the historical namespace is reclaimed intact. No 0.6.x
   compatibility layer is built and no coexistence between 0.6.x and 2.0 SQL classes is required.
 - **CON-002**: Do not refactor or delete `phpdb-sql92`; it is outside the 2.x/3.x line.
-- **CON-003**: Do not use SQL:2023 features as the conformance baseline. The lowest common
-  denominator is SQL-92 core; later features are capability-tagged and optional.
+- **CON-003**: SQL-92 core is the conformance baseline (`SqlFeature::CORE`, mandatory on every
+  platform). SQL:2023 is the accepted syntax surface and newest feature vocabulary, not the
+  required floor; SQL:1999 through SQL:2023 constructs are capability-tagged and optional.
+  Removing the legacy `PhpDb\Adapter\Platform\Sql92` class does not remove SQL-92 as the baseline.
 - **CON-004**: No code generation for the parser and no runtime dependency outside PHP core.
 - **CON-005**: This repository is an R&D sandbox. Breaking changes, renames, and direction changes
   are allowed without BC notice, and nothing is published to Packagist from here.
@@ -264,8 +272,9 @@ to that document.
 
 ### Implementation Phase 4
 
-- GOAL-004: Implement the SQL:2023 subset lexer, expression parser, and statement parser with
-  source spans and defensive limits.
+- GOAL-004: Implement the standard SQL lexer, expression parser, and statement parser for the
+  section 8 scope (SQL-92 core baseline plus tagged later-edition constructs), with source spans
+  and defensive limits.
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
@@ -279,14 +288,14 @@ to that document.
 
 ### Implementation Phase 5
 
-- GOAL-005: Implement the standard SQL:2023 platform, the compilation pipeline, and the strategy
-  and decorator contracts.
+- GOAL-005: Implement the standard SQL platform (SQL-92 core baseline with optional tagged
+  later-edition constructs), the compilation pipeline, and the strategy and decorator contracts.
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
 | TASK-024 | Create `src/Platform/PlatformInterface.php` with `getCapabilities(): Capabilities` and `compile(SqlInterface $sqlObject): CompiledStatement` only; no `getName()`. Create `src/Platform/PlatformDecoratorInterface.php` extending `PlatformInterface` with `setDecoratedPlatform(PlatformInterface $platform): void`. Add `src/Platform/PlatformFactoryInterface.php` for driver platform factories. | | |
-| TASK-025 | Create `src/Platform/AbstractPlatform.php`. Its `compile()` creates `CompileContext`, resolves positional and named `Argument\Placeholder` slots, dispatches by node class with `match` to one protected `process*` method per node type, emits standard SQL:2023 text including quote-doubled string literals, collects parameters through `CompileContext::addParameter()`, checks placeholder count and `maxParameters()`, and returns `CompiledStatement`. Provide `quoteIdentifier(Argument\Identifier): string` and `quoteIdentifierChain(Argument\QualifiedIdentifier): string`; expose no value-quoting or name method. | | |
-| TASK-026 | Create concrete `src/Platform/Platform.php` extending `AbstractPlatform` as the standard SQL:2023 platform, with no `getName()`, plus `src/Platform/RewritePlatform.php` and `src/Platform/AstRewriterInterface.php` for ordered AST-to-AST rewrites that delegate to the inner platform. `limit()`/`offset()` lowering produces standard `FetchFirst`/`Offset` nodes. | | |
+| TASK-025 | Create `src/Platform/AbstractPlatform.php`. Its `compile()` creates `CompileContext`, resolves positional and named `Argument\Placeholder` slots, dispatches by node class with `match` to one protected `process*` method per node type, emits standard SQL text with SQL-92 core as the mandatory baseline and tagged optional constructs in standard form, including quote-doubled string literals, collects parameters through `CompileContext::addParameter()`, checks placeholder count and `maxParameters()`, and returns `CompiledStatement`. Provide `quoteIdentifier(Argument\Identifier): string` and `quoteIdentifierChain(Argument\QualifiedIdentifier): string`; expose no value-quoting or name method. | | |
+| TASK-026 | Create concrete `src/Platform/Platform.php` extending `AbstractPlatform` as the standard SQL platform (SQL-92 core baseline plus optional tagged constructs), with no `getName()`, plus `src/Platform/RewritePlatform.php` and `src/Platform/AstRewriterInterface.php` for ordered AST-to-AST rewrites that delegate to the inner platform. `limit()`/`offset()` lowering produces standard `FetchFirst`/`Offset` nodes. | | |
 | TASK-027 | Create `src/Platform/GuardPlatform.php`. Before delegating, walk the AST and throw `UnsupportedFeatureException` for optional nodes whose `SqlFeature` is not in `getCapabilities()`; accept `CORE` nodes unconditionally; throw `InvalidArgumentException::forInvalidPlacement()` for `Argument\Value` in identifier or keyword positions and for bound values in non-bindable limits. | | |
 | TASK-028 | Add `test/unit/Platform/AbstractPlatformTest.php`, `test/unit/Platform/PlatformDecoratorTest.php`, and `test/unit/Platform/GuardPlatformTest.php` covering dispatch, positional and named placeholder binding, missing/extra binding errors, placeholder count and `maxParameters()`, quote-doubled string literals, decorator delegation, `CORE` versus optional capability rejection, and invalid placement rejection. | | |
 

@@ -22,7 +22,9 @@ repository is not the final home.
 - Namespace: `PhpDb\Sql\`, the historical namespace carried into the 2.0 core.
 - Target: phpdb 2.0 and the 3.0 line. There is no compatibility bridge; 0.6.x and 2.0 classes do
   not coexist.
-- Input: standard SQL:2023 subset. Dialect SQL is output only and is not parsed back.
+- Input: standard SQL syntax through SQL:2023. Dialect SQL is output only and is not parsed back.
+  SQL-92 core (`SqlFeature::CORE`) is the conformance baseline every platform must render; newer
+  standard constructs are optional, capability-tagged features.
 - Output: `CompiledStatement` containing platform SQL text and a positional `ParameterContainer`
   of `Argument\Value` nodes. Execution goes through `AdapterInterface::prepareStatement()` and
   `executeStatement()`; `StatementInterface::prepare()` and `execute()` take no SQL arguments.
