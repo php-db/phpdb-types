@@ -37,10 +37,11 @@ repository is not the final home.
 - ResultSet is refactored to `IteratorAggregate` with generators and no userland buffering.
   `RowBufferState` is removed; buffering is owned by `PhpDb\Adapter\Driver\ResultInterface` and
   implemented by each driver's native extension.
-- Native row prototype materialization is planned as an opt-in driver capability for compatible
-  plain prototypes (PDO `FETCH_CLASS`, mysqli `fetch_object`, pgsql `pg_fetch_object`); generic
-  Hydrator and `RowPrototypeInterface::populate()` prototypes keep ResultSet mapping, and
-  cross-pass object identity is not restored.
+- Native row prototype materialization is planned as an opt-in driver capability for prototypes
+  the extension can populate (PDO `FETCH_CLASS`, mysqli `fetch_object`, pgsql `pg_fetch_object`),
+  including proxy `populate()` classes such as `RowGateway` where the property write path is
+  invoked; custom populate logic and Hydrator strategies keep ResultSet mapping, and cross-pass
+  object identity is not restored.
 - Security invariant: no PHP value can reach compiled SQL text. Runtime values are always bound
   parameters.
 

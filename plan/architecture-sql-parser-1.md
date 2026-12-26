@@ -95,9 +95,11 @@ to that document.
   provides it: PDO `FETCH_CLASS` with optional `FETCH_PROPS_LATE`, mysqli
   `mysqli_result::fetch_object()` with class and constructor arguments, pgsql `pg_fetch_object()`.
   The prototype is passed per statement or result from the factory layer, never as global driver
-  state. It is opt-in for compatible plain prototype classes only, falls back to ResultSet
-  `mapRow()` otherwise, does not replace generic Laminas Hydrator or
-  `RowPrototypeInterface::populate()` semantics, and does not restore cross-pass object identity.
+  state. It is opt-in for prototypes whose shape the extension can populate, which typically
+  includes proxy `populate()` classes such as `RowGateway` whose `__set()` delegates to
+  `offsetSet()`; compatibility is decided by prototype shape and verified per driver. It falls
+  back to ResultSet `mapRow()` for custom populate logic, inaccessible state without a write path,
+  or generic Laminas Hydrator configurations, and it does not restore cross-pass object identity.
 - **SEC-001**: No public or protected method on parser or platform classes accepts a PHP value and
   returns SQL text. `quoteValue()` and `quoteTrustedValue()` have no counterpart in the new line.
 - **SEC-002**: Every runtime value is an `Argument\Value` node. The emitter writes a placeholder
@@ -249,7 +251,7 @@ to that document.
 | TASK-044 | In `phpdb` branch `2.0.x`, retain `PhpDb\TableGateway\*`, `PhpDb\RowGateway\*`, and `PhpDb\Feature\FeatureInterface` with historical namespaces. Adapt `AbstractTableGateway`, `TableGateway`, `AbstractRowGateway`, and `RowGateway` to build migrated `PhpDb\Sql\*` AST nodes and compile them through `PlatformInterface::compile()` to `CompiledStatement`, then prepare and execute through the driver. Adapt `TableGateway\Feature\*` and `RowGateway\Feature\*` (`FeatureSet`, `AbstractFeature`, `EventFeature`, `GlobalAdapterFeature`, `MetadataFeature`, `PrimaryReplicaFeature`, `MasterSlaveFeature`, `RowGatewayFeature`, `SequenceFeature`) to the new contracts. Replace `SequenceFeature` platform-name branching and raw SQL with `SqlFeature` capabilities and AST-built statements. Map read/write split features to named adapters where applicable. | | |
 | TASK-045 | Add and port regression tests for retained components in `phpdb` branch `2.0.x`: `test/unit/ResultSet/` and `test/integration/ResultSet/` for single pass over one-shot sources, repeated passes over arrays and natively buffered driver results, second-pass failure over unbuffered sources, row shapes, count, field count, empty source, and absence of a ResultSet buffer API; `test/unit/TableGateway/`, `test/unit/RowGateway/`, and integration tests for select/insert/update/delete, `RowGateway::save()`/`delete()`, `FeatureSet` hooks, `RowGatewayFeature` with `RowPrototypeResultSet`, `EventFeature`, `MetadataFeature`, `PrimaryReplicaFeature`, and `SequenceFeature`; named adapter tests with gateways in a read/write configuration. | | |
 | TASK-046 | In `phpdb` branch `2.0.x` and the driver packages, make `PhpDb\Adapter\Driver\ResultInterface` the single buffering owner: keep `buffer(): void` and `isBuffered(): bool` as the contract. mysqli uses native `store_result()` and `data_seek(0)` and throws when buffering is requested after iteration started; pgsql reports `isBuffered()` true and resets the fetch position on rewind; PDO uses a native mechanism where its driver provides one or throws a named unsupported-buffering exception instead of a silent no-op. Keep the `buffer_results` option flowing through driver and statement construction. Add driver Result buffering tests. | | |
-| TASK-047 | Spike and, if viable, implement native row prototype materialization in `phpdb` branch `2.0.x` and the driver packages: add an opt-in per-statement or per-result row prototype option propagated from the factory layer (never global driver state), evaluate PDO `FETCH_CLASS` with `FETCH_PROPS_LATE`, mysqli `mysqli_result::fetch_object($class, $constructorArgs)`, and pgsql `pg_fetch_object()`, and define compatibility rules for plain prototype classes (matching properties or constructor arguments, no Laminas Hydrator and no `RowPrototypeInterface::populate()` logic). Fall back to ResultSet `mapRow()` for incompatible prototypes. Record the chosen factory-layer configuration surface in `docs/viability.md`. Document that native buffered re-iteration creates new objects, so cross-pass identity is not restored. Add per-driver tests for supported prototypes, fallback, shared-driver prototype isolation, and failure modes. | | |
+| TASK-047 | Spike and, if viable, implement native row prototype materialization in `phpdb` branch `2.0.x` and the driver packages: add an opt-in per-statement or per-result row prototype option propagated from the factory layer (never global driver state), evaluate PDO `FETCH_CLASS` with `FETCH_PROPS_LATE`, mysqli `mysqli_result::fetch_object($class, $constructorArgs)`, and pgsql `pg_fetch_object()`, and define compatibility rules by prototype shape, not by whether `populate()` exists. Because `populate()` is usually a proxy (for example `RowGateway::__set()` delegates to `offsetSet()`), verify whether each extension invokes the property write path for public properties and `__set()`/`offsetSet()` proxies when assigning fetched columns; keep ResultSet `mapRow()` for custom populate logic, inaccessible state without a write path, constructor argument needs the extension cannot pass per row, and Laminas Hydrator configurations. Fall back to ResultSet `mapRow()` for incompatible prototypes. Record the chosen factory-layer configuration surface in `docs/viability.md`. Document that native buffered re-iteration creates new objects, so cross-pass identity is not restored. Add per-driver tests for supported prototypes including `RowGateway` where viable, fallback, shared-driver prototype isolation, and failure modes. | | |
 | TASK-048 | Run the full phpdb verification on branch `2.0.x`: `composer check`, unit and integration suites, driver platform tests, named adapter tests, ResultSet generator tests, driver buffering tests, native row prototype tests, and retained gateway and feature tests. Confirm the R&D commit ancestry is visible in `git log 2.0.x` and mark the R&D phase complete in `docs/viability.md`. | | |
 
 ## 3. Alternatives
@@ -359,10 +361,11 @@ to that document.
 - **TEST-017**: Driver buffering tests: `ResultInterface::buffer()` and `isBuffered()` for mysqli
   (`store_result`, `data_seek`), pgsql (in-memory result, fetch-position reset), PDO (native
   mechanism or named unsupported-buffering exception), and the `buffer_results` option path.
-- **TEST-018**: Native row prototype tests: per-driver fetch-object paths for compatible plain
-  prototypes, fallback to ResultSet `mapRow()` for incompatible prototypes, per-result prototype
-  isolation on a shared driver, failure modes for constructor/property mismatch, and new objects
-  per fetch on buffered re-iteration.
+- **TEST-018**: Native row prototype tests: per-driver fetch-object paths for compatible
+  prototypes, including proxy `populate()`/`__set()` prototypes such as `RowGateway` where the
+  extension supports it, fallback to ResultSet `mapRow()` for incompatible prototypes, per-result
+  prototype isolation on a shared driver, failure modes for property write path mismatch, and new
+  objects per fetch on buffered re-iteration.
 
 ## 7. Risks & Assumptions
 
@@ -398,11 +401,12 @@ to that document.
   Mitigation: native capability tests in TEST-017, an explicit unsupported-buffering exception
   instead of a silent no-op, documented driver capabilities, and explicit caller or subclass
   memoization where identity is required.
-- **RISK-012**: Native row prototype materialization has different semantics from Laminas Hydrator
-  or `RowPrototypeInterface::populate()`, is per result rather than per connection, and does not
-  restore cross-pass identity because native fetch creates a new object each time. Mitigation:
-  opt-in capability with compatibility checks, fallback to ResultSet mapping, per-driver tests in
-  TEST-018, and explicit documentation.
+- **RISK-012**: Native row prototype materialization depends on each extension's property write
+  path (`__set()`/`offsetSet()` handling, typed properties, constructor timing) and differs from
+  custom `populate()` logic and Laminas Hydrator strategies; it is per result rather than per
+  connection and does not restore cross-pass identity. Mitigation: opt-in capability with
+  per-driver compatibility checks (including `RowGateway` where viable), fallback to ResultSet
+  mapping, tests in TEST-018, and explicit documentation.
 - **ASSUMPTION-001**: The phpdb 2.0 branch removes its old `PhpDb\Sql\*` classes, incorporates
   the migrated parser code, and its adapters execute only prepared statements built from
   `CompiledStatement`.
