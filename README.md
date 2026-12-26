@@ -17,13 +17,22 @@ repository is not the final home.
 
 ## At a glance
 
-- Package: `php-db/phpdb-parser`
-- Namespace: `PhpDb\Sql\`, the historical namespace migrated from phpdb core for 2.0
-- Target: phpdb 2.0 and the 3.0 line. R&D happens here; the viable result migrates to
-  `php-db/phpdb` branch `2.0.x`. There is no compatibility bridge; 0.6.x and 2.0 classes do not
-  coexist.
+- Package: R&D in `php-db/phpdb-parser`; final 2.0 delivery is the single `php-db/phpdb` package
+  on branch `2.0.x` with `PhpDb\` mapped to `src/`. `phpdb-parser` is not published.
+- Namespace: `PhpDb\Sql\`, the historical namespace carried into the 2.0 core.
+- Target: phpdb 2.0 and the 3.0 line. There is no compatibility bridge; 0.6.x and 2.0 classes do
+  not coexist.
 - Input: standard SQL:2023 subset. Dialect SQL is output only and is not parsed back.
-- Output: `CompiledStatement` containing platform SQL text and bound parameters.
+- Output: `CompiledStatement` containing platform SQL text and a positional `ParameterContainer`
+  of `Argument\Value` nodes. Execution goes through `AdapterInterface::prepareStatement()` and
+  `executeStatement()`; `StatementInterface::prepare()` and `execute()` take no SQL arguments.
+- Facade: `PhpDb\Sql\QueryBuilder` replaces the historical statement facade; no class repeats the
+  `Sql` namespace segment.
+- Placeholders: `Argument\Placeholder` is the parsed marker and holds no value; `Argument\Value`
+  is the bound runtime value. Parser-created typed literals live under `PhpDb\Sql\Literal\*` and
+  are not constructible by runtime code.
+- Builder strings: identifying positions are one identifier quoted whole; expression positions
+  accept AST nodes only. Qualified names use explicit identifier parts.
 - Platform strategy: `PhpDb\Sql\Platform\PlatformInterface` (`getCapabilities()` and `compile()`,
   deliberately no `getName()`), implemented in each driver package as `PhpDb\Mysql\Sql\Platform`,
   `PhpDb\Pgsql\Sql\Platform`, and `PhpDb\Sqlite\Sql\Platform`.
@@ -31,9 +40,15 @@ repository is not the final home.
   `PhpDb\Pgsql\*`, `phpdb-sqlite` is `PhpDb\Sqlite\*`.
 - Named adapters (`ReadAdapter`, `WriteAdapter`) remain the only named entry point, provided by
   phpdb's adapter abstract factory; each named adapter owns its driver and platform.
-- Retained in phpdb 2.0 core: TableGateway, RowGateway, ResultSet, and the Feature system
-  (`PhpDb\Feature\FeatureInterface`, `TableGateway\Feature\*`, `RowGateway\Feature\*`). Gateways
-  compile the new `PhpDb\Sql\*` AST through `PlatformInterface::compile()`.
+- Retained in phpdb 2.0 core: TableGateway, RowGateway, ResultSet, Metadata, the Profiler, and
+  the Feature system (`PhpDb\Feature\FeatureInterface`, `TableGateway\Feature\*`,
+  `RowGateway\Feature\*`). Gateways compile the new `PhpDb\Sql\*` AST through
+  `PlatformInterface::compile()`.
+- Platform resolution: `PhpDb\Adapter\Platform\PlatformResolver` maps driver class to
+  `PhpDb\<Driver>\Container\SqlPlatformFactory` from the merged `platform_factories` config.
+  `ServerVersion` comes from `server_version` config or connection detection; capabilities also
+  inspect connection profile facts. Driver `ConfigProvider` entries never register a global
+  `PlatformInterface` alias.
 - ResultSet is refactored to `IteratorAggregate` with generators and no userland buffering.
   `RowBufferState` is removed; buffering is owned by `PhpDb\Adapter\Driver\ResultInterface` and
   implemented by each driver's native extension.
