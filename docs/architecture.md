@@ -877,6 +877,9 @@ The former open gaps are settled as follows. The normative details are in the re
 - Live integration tests run against MySQL, MariaDB (where `phpdb-mysql` supports it), PostgreSQL,
   and SQLite covering capability profiles, rewriters, prepared binding, native buffering, native
   row prototypes, named adapters, and gateways. Local container runtime is wslc; CI uses Docker.
+- Consumer repositories install `php-db/phpdb-qa-tools` as a Composer dev dependency with
+  `composer require --dev php-db/phpdb-qa-tools` (`0.1.x-dev`, matching sibling php-db packages)
+  to inherit its Mago configuration and PHPUnit template. It is never a runtime dependency.
 - All CI is handled by the reusable workflow in `php-db/phpdb-qa-tools`. Consumer repositories
   keep only a thin caller workflow that invokes it; Mago format, lint, analyze, and guard, the
   PHPUnit test jobs, coverage, infection, and database service setup are owned by qa-tools. The

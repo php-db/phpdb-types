@@ -250,7 +250,7 @@ to that document.
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
-| TASK-001 | Create `composer.json`: name `php-db/phpdb-parser`, description "SQL:2023 parser and platform compilation layer for php-db", license BSD-3-Clause, PHP `~8.3.0 \|\| ~8.4.0 \|\| ~8.5.0`, PSR-4 `PhpDb\\Sql\\` -> `src/`, `autoload.files` including `src/Polyfill/SortDirection.php`, autoload-dev `PhpDbTest\\Sql\\` -> `test/unit/`, require-dev `phpunit/phpunit`, `infection/infection`, `php-db/phpdb-qa-tools`, and scripts `check`, `cs-check`, `cs-fix`, `static-analysis`, `test`, `test-coverage`, `mutation-test`. | | |
+| TASK-001 | Create `composer.json`: name `php-db/phpdb-parser`, description "SQL:2023 parser and platform compilation layer for php-db", license BSD-3-Clause, PHP `~8.3.0 \|\| ~8.4.0 \|\| ~8.5.0`, PSR-4 `PhpDb\\Sql\\` -> `src/`, `autoload.files` including `src/Polyfill/SortDirection.php`, autoload-dev `PhpDbTest\\Sql\\` -> `test/unit/`, and scripts `check`, `cs-check`, `cs-fix`, `static-analysis`, `test`, `test-coverage`, `mutation-test`. Install the dev dependencies with `composer require --dev phpunit/phpunit infection/infection php-db/phpdb-qa-tools:0.1.x-dev`, so `php-db/phpdb-qa-tools` appears in `require-dev` as a development-only dependency matching sibling php-db packages. | | |
 | TASK-002 | Create tooling files: `mago.toml` extending `vendor/php-db/phpdb-qa-tools/mago.toml` with `php-version = "8.3.0"` and source paths `src`, `test`; `phpunit.xml.dist` based on `vendor/php-db/phpdb-qa-tools/templates/phpunit.xml.dist` with unit test suites over `./test/unit` and `./test/security`, strict output/deprecation flags, and `cacheDirectory=".phpunit.cache"`; `.gitattributes` export-ignore entries; and `.github/workflows/continuous-integration.yml` as a thin caller workflow with one `qa` job invoking `php-db/phpdb-qa-tools/.github/workflows/continuous-integration.yml@0.1.x` with `secrets: inherit`, `php-versions: '["8.3", "8.4", "8.5"]'`, `coverage-php-version: "8.5"`, `enable-codecov: true`, and `enable-infection: true`. Do not define repo-local CI jobs, standalone Mago invocations, or Mago version pins; the Mago version and all CI behavior are owned by `phpdb-qa-tools` (CON-007). | | |
 | TASK-003 | Create `src/Exception/ExceptionInterface.php`, `src/Exception/RuntimeException.php`, `src/Exception/InvalidArgumentException.php`, and `src/Exception/UnsupportedFeatureException.php`. Implement named constructors `forUnsupportedFeature(SqlFeature $feature, ?SourceSpan $span, ?string $platformName = null)`, `forInvalidPlacement(string $position, string $nodeClass, ?SourceSpan $span = null)`, and `forPlaceholderCountMismatch(int $emitted, int $collected)`. | | |
 | TASK-004 | Create `src/SourceSpan.php` with readonly `startLine`, `startColumn`, `endLine`, `endColumn`, and `src/Platform/ServerVersion.php` parsing `major.minor.patch` with named constructor `fromString(string $version)`. Create `src/Polyfill/SortDirection.php` with the verbatim global conditional polyfill (`if (! enum_exists('SortDirection')) { enum SortDirection { case Ascending; case Descending; } }`) for PHP below 8.6, loaded by composer `files`, and note the deprecation trigger when the minimum PHP version reaches 8.6. Add unit tests in `test/unit/SourceSpanTest.php`, `test/unit/Platform/ServerVersionTest.php`, and `test/unit/Polyfill/SortDirectionTest.php` asserting both cases exist and no namespaced duplicate exists. | | |
@@ -382,9 +382,10 @@ to that document.
 ## 4. Dependencies
 
 - **DEP-001**: PHP 8.3 or newer on every supported matrix leg.
-- **DEP-002**: `php-db/phpdb-qa-tools` 0.1.x-dev for the shared Mago configuration, PHPUnit
-  baseline, and reusable CI workflow. Its Mago pin is currently 1.70.1 and is bumped in qa-tools,
-  never in this repository.
+- **DEP-002**: `php-db/phpdb-qa-tools` 0.1.x-dev is installed with `composer require --dev`
+  (Composer `require-dev`, never `require`) for the shared Mago configuration, PHPUnit baseline,
+  and reusable CI workflow. Its Mago pin is currently 1.70.1 and is bumped in qa-tools, never in
+  this repository.
 - **DEP-003**: `phpunit/phpunit` and `infection/infection` as development dependencies.
 - **DEP-004**: Sibling repositories `phpdb-mysql`, `phpdb-pgsql`, and `phpdb-sqlite` for Phase 6.
 - **DEP-005**: The capability research matrix recorded in `docs/architecture.md` for Phase 6
