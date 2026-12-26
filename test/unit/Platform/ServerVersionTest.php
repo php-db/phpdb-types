@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PhpDbTest\Sql\Platform;
+
+use PhpDb\Sql\Exception\InvalidArgumentException;
+use PhpDb\Sql\Platform\ServerVersion;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+
+#[CoversClass(ServerVersion::class)]
+final class ServerVersionTest extends TestCase
+{
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function invalidVersions(): iterable
+    {
+        yield 'missing patch' => ['8.3'];
+        yield 'non numeric part' => ['8.3.x'];
+        yield 'prefixed' => ['v8.3.2'];
+        yield 'empty' => [''];
+    }
+
+    #[Test]
+    public function itIgnoresReleaseSuffixes(): void
+    {
+        $version = ServerVersion::fromString('10.11.6-MariaDB');
+
+        static::assertSame('10.11.6', (string) $version);
+    }
+
+    #[Test]
+    public function itParsesMajorMinorPatch(): void
+    {
+        $version = ServerVersion::fromString('8.3.12');
+
+        static::assertSame(8, $version->major);
+        static::assertSame(3, $version->minor);
+        static::assertSame(12, $version->patch);
+        static::assertSame('8.3.12', (string) $version);
+    }
+
+    #[Test]
+    #[DataProvider('invalidVersions')]
+    public function itRejectsMalformedVersions(string $version): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        ServerVersion::fromString($version);
+    }
+}

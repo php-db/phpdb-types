@@ -3,11 +3,12 @@
 Private R&D repository for `php-db/phpdb-parser`, a viability prototype of the SQL:2023 parser,
 AST and platform compilation layer for php-db 2.0.
 
-**Status:** planning and R&D. No implementation code exists yet. This repository is a sandbox:
-design, names, and package layout may change freely until viability is proven. It is not
-published and offers no API stability. Once viable, the code migrates into `php-db/phpdb` on its
-2.0 branch (`2.0.x`) with git history preserved, and the required changes are made there. This
-repository is not the final home.
+**Status:** planning and R&D. Implementation has started with the package skeleton, tooling,
+exception and value types, and initial platform contracts; the parser and compiler are not
+implemented yet. This repository is a sandbox: design, names, and package layout may change
+freely until viability is proven. It is not published and offers no API stability. Once viable,
+the code migrates into `php-db/phpdb` on its 2.0 branch (`2.0.x`) with git history preserved, and
+the required changes are made there. This repository is not the final home.
 
 ## Documents
 
