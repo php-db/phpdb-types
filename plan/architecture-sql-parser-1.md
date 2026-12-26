@@ -91,6 +91,13 @@ to that document.
   with fetch-position reset, PDO through a native mechanism where its driver provides one or a
   named unsupported-buffering exception otherwise. There is no userland array fallback.
   `buffer_results` flows through driver and statement options.
+- **REQ-016**: Evaluate and support native row prototype materialization where a driver extension
+  provides it: PDO `FETCH_CLASS` with optional `FETCH_PROPS_LATE`, mysqli
+  `mysqli_result::fetch_object()` with class and constructor arguments, pgsql `pg_fetch_object()`.
+  The prototype is passed per statement or result from the factory layer, never as global driver
+  state. It is opt-in for compatible plain prototype classes only, falls back to ResultSet
+  `mapRow()` otherwise, does not replace generic Laminas Hydrator or
+  `RowPrototypeInterface::populate()` semantics, and does not restore cross-pass object identity.
 - **SEC-001**: No public or protected method on parser or platform classes accepts a PHP value and
   returns SQL text. `quoteValue()` and `quoteTrustedValue()` have no counterpart in the new line.
 - **SEC-002**: Every runtime value is an `Argument\Value` node. The emitter writes a placeholder
@@ -242,7 +249,8 @@ to that document.
 | TASK-044 | In `phpdb` branch `2.0.x`, retain `PhpDb\TableGateway\*`, `PhpDb\RowGateway\*`, and `PhpDb\Feature\FeatureInterface` with historical namespaces. Adapt `AbstractTableGateway`, `TableGateway`, `AbstractRowGateway`, and `RowGateway` to build migrated `PhpDb\Sql\*` AST nodes and compile them through `PlatformInterface::compile()` to `CompiledStatement`, then prepare and execute through the driver. Adapt `TableGateway\Feature\*` and `RowGateway\Feature\*` (`FeatureSet`, `AbstractFeature`, `EventFeature`, `GlobalAdapterFeature`, `MetadataFeature`, `PrimaryReplicaFeature`, `MasterSlaveFeature`, `RowGatewayFeature`, `SequenceFeature`) to the new contracts. Replace `SequenceFeature` platform-name branching and raw SQL with `SqlFeature` capabilities and AST-built statements. Map read/write split features to named adapters where applicable. | | |
 | TASK-045 | Add and port regression tests for retained components in `phpdb` branch `2.0.x`: `test/unit/ResultSet/` and `test/integration/ResultSet/` for single pass over one-shot sources, repeated passes over arrays and natively buffered driver results, second-pass failure over unbuffered sources, row shapes, count, field count, empty source, and absence of a ResultSet buffer API; `test/unit/TableGateway/`, `test/unit/RowGateway/`, and integration tests for select/insert/update/delete, `RowGateway::save()`/`delete()`, `FeatureSet` hooks, `RowGatewayFeature` with `RowPrototypeResultSet`, `EventFeature`, `MetadataFeature`, `PrimaryReplicaFeature`, and `SequenceFeature`; named adapter tests with gateways in a read/write configuration. | | |
 | TASK-046 | In `phpdb` branch `2.0.x` and the driver packages, make `PhpDb\Adapter\Driver\ResultInterface` the single buffering owner: keep `buffer(): void` and `isBuffered(): bool` as the contract. mysqli uses native `store_result()` and `data_seek(0)` and throws when buffering is requested after iteration started; pgsql reports `isBuffered()` true and resets the fetch position on rewind; PDO uses a native mechanism where its driver provides one or throws a named unsupported-buffering exception instead of a silent no-op. Keep the `buffer_results` option flowing through driver and statement construction. Add driver Result buffering tests. | | |
-| TASK-047 | Run the full phpdb verification on branch `2.0.x`: `composer check`, unit and integration suites, driver platform tests, named adapter tests, ResultSet generator tests, driver buffering tests, and retained gateway and feature tests. Confirm the R&D commit ancestry is visible in `git log 2.0.x` and mark the R&D phase complete in `docs/viability.md`. | | |
+| TASK-047 | Spike and, if viable, implement native row prototype materialization in `phpdb` branch `2.0.x` and the driver packages: add an opt-in per-statement or per-result row prototype option propagated from the factory layer (never global driver state), evaluate PDO `FETCH_CLASS` with `FETCH_PROPS_LATE`, mysqli `mysqli_result::fetch_object($class, $constructorArgs)`, and pgsql `pg_fetch_object()`, and define compatibility rules for plain prototype classes (matching properties or constructor arguments, no Laminas Hydrator and no `RowPrototypeInterface::populate()` logic). Fall back to ResultSet `mapRow()` for incompatible prototypes. Record the chosen factory-layer configuration surface in `docs/viability.md`. Document that native buffered re-iteration creates new objects, so cross-pass identity is not restored. Add per-driver tests for supported prototypes, fallback, shared-driver prototype isolation, and failure modes. | | |
+| TASK-048 | Run the full phpdb verification on branch `2.0.x`: `composer check`, unit and integration suites, driver platform tests, named adapter tests, ResultSet generator tests, driver buffering tests, native row prototype tests, and retained gateway and feature tests. Confirm the R&D commit ancestry is visible in `git log 2.0.x` and mark the R&D phase complete in `docs/viability.md`. | | |
 
 ## 3. Alternatives
 
@@ -313,6 +321,10 @@ to that document.
 - **FILE-015**: Buffering contract files: `src/Adapter/Driver/ResultInterface.php`,
   `src/Adapter/Driver/Pdo/Result.php`, `phpdb-mysql/src/Result.php`, `phpdb-mysql/src/Statement.php`,
   `phpdb-pgsql/src/Result.php`, and driver Result buffering tests.
+- **FILE-016**: Native row prototype files: `src/Adapter/Driver/ResultInterface.php`,
+  `src/Adapter/Driver/Pdo/Result.php`, `src/Adapter/Driver/Pdo/Statement.php`,
+  `phpdb-mysql/src/Result.php`, `phpdb-mysql/src/Statement.php`, `phpdb-pgsql/src/Result.php`, and
+  per-driver row prototype tests.
 
 ## 6. Testing
 
@@ -347,6 +359,10 @@ to that document.
 - **TEST-017**: Driver buffering tests: `ResultInterface::buffer()` and `isBuffered()` for mysqli
   (`store_result`, `data_seek`), pgsql (in-memory result, fetch-position reset), PDO (native
   mechanism or named unsupported-buffering exception), and the `buffer_results` option path.
+- **TEST-018**: Native row prototype tests: per-driver fetch-object paths for compatible plain
+  prototypes, fallback to ResultSet `mapRow()` for incompatible prototypes, per-result prototype
+  isolation on a shared driver, failure modes for constructor/property mismatch, and new objects
+  per fetch on buffered re-iteration.
 
 ## 7. Risks & Assumptions
 
@@ -366,7 +382,7 @@ to that document.
   are collected during emission and the emitter asserts placeholder count equals parameter count.
 - **RISK-007**: R&D code may not transplant cleanly into the phpdb repository. Mitigation: keep
   the `PhpDb\Sql\` namespace and no dependency on old phpdb, list every final change in Phase 8,
-  and verify the migrated branch in TASK-047.
+  and verify the migrated branch in TASK-048.
 - **RISK-008**: Named adapters using different drivers or server versions could resolve the wrong
   platform or share one platform instance. Mitigation: no global `PlatformInterface` alias,
   per-adapter `SqlPlatformFactory` resolution, and TEST-014.
@@ -382,6 +398,11 @@ to that document.
   Mitigation: native capability tests in TEST-017, an explicit unsupported-buffering exception
   instead of a silent no-op, documented driver capabilities, and explicit caller or subclass
   memoization where identity is required.
+- **RISK-012**: Native row prototype materialization has different semantics from Laminas Hydrator
+  or `RowPrototypeInterface::populate()`, is per result rather than per connection, and does not
+  restore cross-pass identity because native fetch creates a new object each time. Mitigation:
+  opt-in capability with compatibility checks, fallback to ResultSet mapping, per-driver tests in
+  TEST-018, and explicit documentation.
 - **ASSUMPTION-001**: The phpdb 2.0 branch removes its old `PhpDb\Sql\*` classes, incorporates
   the migrated parser code, and its adapters execute only prepared statements built from
   `CompiledStatement`.
@@ -397,6 +418,9 @@ to that document.
 - **ASSUMPTION-006**: TableGateway, RowGateway, ResultSet, and Feature remain part of phpdb core in
   2.0, and changing `ResultSetInterface` to `IteratorAggregate` while moving buffering from
   ResultSet to `ResultInterface` are acceptable as 2.0 major breaking changes.
+- **ASSUMPTION-007**: The factory layer can propagate a per-result row prototype option to the
+  statement or result construction without making the prototype global driver state on a shared
+  driver.
 
 ## 8. Related Specifications / Further Reading
 

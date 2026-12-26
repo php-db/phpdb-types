@@ -389,6 +389,38 @@ generators and removes userland buffering entirely:
   those methods on a result set are not part of the 2.0 API; this is a 2.0 major-version change
   and affected callers in phpdb and webware are audited during migration.
 
+### Native row prototype materialization
+
+The native extensions can construct row objects themselves for compatible prototypes. This is an
+optional, driver-provided fast path to evaluate and support where possible, not a replacement for
+the ResultSet mapping contract:
+
+- PDO: `PDOStatement::setFetchMode(PDO::FETCH_CLASS, $class, $constructorArgs)`, optionally with
+  `PDO::FETCH_PROPS_LATE` for constructor-before-properties semantics. `PDO::FETCH_INTO` reuses one
+  object for every fetch and is not a per-row strategy.
+- mysqli and MariaDB through mysqli: `mysqli_result::fetch_object($class, $constructorArgs)`, or
+  `mysqli_stmt::get_result()` followed by `fetch_object()` where mysqlnd is available. A new object
+  is created per fetch.
+- pgsql: `pg_fetch_object($result, $row, $class, $constructorArgs)`.
+
+Constraints for this fast path:
+
+- The row prototype is per result set or per table, not per connection. A shared driver serves many
+  TableGateway instances with different prototypes, so the prototype must travel with the query's
+  statement or result options from the factory layer, never as global driver state.
+- Native object fetch assigns columns to properties or constructor arguments. It does not run a
+  Laminas Hydrator, hydrator strategies, or `RowPrototypeInterface::populate()`. It is compatible
+  only with an explicitly identified plain prototype class whose properties or constructor match
+  the row columns. `HydratingResultSet` with an arbitrary hydrator and `RowPrototypeResultSet` with
+  a `populate()` prototype keep the ResultSet mapper.
+- Native fetch creates a new object on every fetch. A natively buffered result stores raw rows, and
+  rewinding it re-fetches them into new objects, so this fast path does not restore the old
+  cross-pass object identity of `HydratingResultSet`.
+- Column-to-property mapping differs between extensions: case sensitivity, aliases, typed
+  properties, invalid property names, and constructor timing need per-driver tests.
+- Incompatible prototypes fall back to the existing `mapRow()` path; the driver capability is
+  opt-in and reports whether it accepted the prototype.
+
 ## 10. Migration from 0.6.x to 2.0
 
 There is no compatibility bridge. The 2.0 line moves the `PhpDb\Sql\*` classes out of phpdb core
@@ -408,6 +440,7 @@ migrates into `php-db/phpdb` branch `2.0.x` with git history preserved.
 | `PhpDb\Container\AbstractAdapterInterfaceFactory` | retained for named adapters; each named adapter resolves its own driver and platform through `PhpDb\<Driver>\Container\SqlPlatformFactory` |
 | `PhpDb\ResultSet\*` | retained; `ResultSetInterface` becomes `IteratorAggregate` with generators; `buffer()`, `isBuffered()`, `RowBufferState`, and userland row buffering are removed; manual iterator internals are removed |
 | `PhpDb\Adapter\Driver\ResultInterface` | retained as the single buffering contract (`buffer()`, `isBuffered()`); drivers map it to native extension buffering; unsupported native buffering fails explicitly |
+| `PhpDb\ResultSet` row prototypes | compatible plain prototypes may be materialised by native driver fetch (`PDO::FETCH_CLASS`, `mysqli_result::fetch_object`, `pg_fetch_object`) through per-result options; generic Hydrator and `populate()` prototypes keep the ResultSet mapper |
 | `PhpDb\TableGateway\*`, `PhpDb\RowGateway\*`, `PhpDb\Feature\FeatureInterface` | retained; gateways compile `PhpDb\Sql\*` AST to `CompiledStatement`; features drop platform-name branching and raw SQL |
 
 `phpdb-sql92` is not migrated and is not part of the 2.x/3.x line.
@@ -431,6 +464,9 @@ migrates into `php-db/phpdb` branch `2.0.x` with git history preserved.
 - Driver buffering tests cover `ResultInterface::buffer()` and `isBuffered()` for mysqli
   (`store_result`, `data_seek`), pgsql (in-memory result, position reset), and PDO (native
   mechanism or the named unsupported-buffering exception), plus the `buffer_results` option path.
+- Native row prototype tests cover each driver fetch-object path for compatible plain prototypes,
+  fallback to `mapRow()` for incompatible prototypes, per-result prototype isolation on a shared
+  driver, and the documented new-object-per-fetch behavior on buffered re-iteration.
 - API tests assert `ResultSetInterface` and result set classes expose no `buffer()` or
   `isBuffered()` method and `RowBufferState` no longer exists.
 - Retained gateway tests cover TableGateway select/insert/update/delete, RowGateway save/delete,
