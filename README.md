@@ -35,7 +35,7 @@ repository is not the final home.
   (`PhpDb\Feature\FeatureInterface`, `TableGateway\Feature\*`, `RowGateway\Feature\*`). Gateways
   compile the new `PhpDb\Sql\*` AST through `PlatformInterface::compile()`.
 - ResultSet is refactored to `IteratorAggregate` with generators, replacing the hand-rolled
-  `Iterator` and `RowBufferState` internals.
+  `Iterator` position internals while retaining `RowBufferState` and buffering behavior.
 - Security invariant: no PHP value can reach compiled SQL text. Runtime values are always bound
   parameters.
 

@@ -28,7 +28,8 @@ The package owns:
 The package does not own adapters, drivers, connections, result sets, table gateways, or row
 gateways. Those are retained in phpdb core with their historical names, consume `CompiledStatement`,
 and are planned in section 9. ResultSet is refactored to use generators instead of hand-rolled
-iterators during the 2.0 migration.
+iterator mechanics during the 2.0 migration, while retaining `RowBufferState` and buffering
+behavior.
 
 ## 2. Namespace and naming
 
@@ -338,31 +339,39 @@ Adaptation rules:
 
 ### ResultSet as generators
 
-The 0.6.x `AbstractResultSet` hand-rolls `Iterator` with `RowBufferState`, `$position`,
-`$sourcePosition`, `$readsDirectly`, `$storesRows`, `$storesMappedRows`, `$bufferedRows`, and
-manual `rewind()`, `valid()`, `next()`, `key()`, and `current()` methods. The 2.0 ResultSet replaces
-this with `IteratorAggregate` and generators:
+The 0.6.x `AbstractResultSet` hand-rolls `Iterator` with `$position`, `$sourcePosition`,
+`$readsDirectly`, `$storesRows`, `$storesMappedRows`, `$bufferedRows`, and manual `rewind()`,
+`valid()`, `next()`, `key()`, and `current()` methods. The 2.0 ResultSet replaces the manual
+iterator with `IteratorAggregate` and generators while retaining `RowBufferState` and the buffering
+lifecycle it describes:
 
 - `ResultSetInterface` extends `IteratorAggregate` and `Countable`. `getIterator(): Traversable`
   returns a generator; `foreach`, `iterator_to_array()`, and `toArray()` consume it.
-- `AbstractResultSet` owns one generator pipeline. The data source is resolved to an `Iterator`
+- `RowBufferState` (`Pending`, `Storing`, `Passthrough`, `Disabled`) is retained. Buffering is a
+  lifecycle, not an iterator mechanic: `Pending` allows `buffer()` before iteration, `Storing`
+  buffers rows as they are read for later passes, `Passthrough` applies when the source is already
+  its own buffer (an array or a buffered `ResultInterface`), and `Disabled` is settled when
+  iteration begins unbuffered. `buffer()`, `isBuffered()`, `initialize()`, and their transitions
+  and exceptions keep the historical behavior.
+- `AbstractResultSet` selects a generator per state. The data source is resolved to an `Iterator`
   (arrays become `ArrayIterator`), each raw row passes through `mapRow()`, and rows are yielded.
-- `buffer()` called before iteration switches to a buffering generator that stores rows as they
-  are read and yields them again on every later iteration. Unbuffered iteration is single-pass.
-  Calling `buffer()` after iteration has started keeps the historical exception behavior.
+  The `Storing` generator holds rows in `$bufferedRows` as they are read and yields them again on
+  every later iteration. The `Passthrough` generator iterates the source directly. The `Disabled`
+  and `Pending` paths yield one pass and cannot start buffering once iteration has begun.
 - Row identity semantics are preserved: `ResultSet` maps fresh rows on each buffered pass;
   `HydratingResultSet` hands out the same hydrated objects on later buffered passes;
   `RowPrototypeResultSet` clones the prototype per raw row; `ArrayResultSet` yields arrays;
-  `ObjectResultSet` passes object rows through untouched. The old `HOLDS_MAPPED_ROWS` flag becomes
-  an explicit per-result-set choice in the generator pipeline.
+  `ObjectResultSet` passes object rows through untouched. The `HOLDS_MAPPED_ROWS` distinction is
+  retained and determines whether the `Storing` generator buffers raw or mapped rows.
 - `getFieldCount()` peeks the first row once through the generator and caches the count.
   `count()` returns the buffered count or the `Countable` data source count. `initialize()` and
   clone semantics are preserved so TableGateway can keep cloning its result set prototype and
   calling `initialize($result)`.
-- `RowBufferState` and the manual iterator state are removed. Direct calls to `rewind()`,
-  `valid()`, `next()`, `key()`, and `current()` on a result set are not part of the 2.0 API; this
-  is a 2.0 major-version change and affected callers in phpdb and webware are audited during
-  migration.
+- The manual iterator state is removed: `$position`, `$sourcePosition`, the derived booleans
+  `$readsDirectly`, `$storesRows`, and `$storesMappedRows`, and the manual `rewind()`, `valid()`,
+  `next()`, `key()`, and `current()` methods. Direct calls to those methods on a result set are not
+  part of the 2.0 API; this is a 2.0 major-version change and affected callers in phpdb and
+  webware are audited during migration.
 
 ## 10. Migration from 0.6.x to 2.0
 
@@ -381,7 +390,7 @@ migrates into `php-db/phpdb` branch `2.0.x` with git history preserved.
 | `PhpDb\Sql\Platform\*` | `PhpDb\Sql\Platform\*` strategy and true decorators; driver platforms live in driver packages; `PlatformInterface::getName()` is removed |
 | `PhpDb\Sql\Sql::prepareStatementForSqlObject()` | `PlatformInterface::compile()` returns `CompiledStatement`; the driver `prepare()` consumes it |
 | `PhpDb\Container\AbstractAdapterInterfaceFactory` | retained for named adapters; each named adapter resolves its own driver and platform through `PhpDb\<Driver>\Container\SqlPlatformFactory` |
-| `PhpDb\ResultSet\*` | retained; `ResultSetInterface` becomes `IteratorAggregate` with generators; `RowBufferState` and manual iterator internals are removed |
+| `PhpDb\ResultSet\*` | retained; `ResultSetInterface` becomes `IteratorAggregate` with generators; `RowBufferState` and buffering semantics retained; manual iterator internals removed |
 | `PhpDb\TableGateway\*`, `PhpDb\RowGateway\*`, `PhpDb\Feature\FeatureInterface` | retained; gateways compile `PhpDb\Sql\*` AST to `CompiledStatement`; features drop platform-name branching and raw SQL |
 
 `phpdb-sql92` is not migrated and is not part of the 2.x/3.x line.
