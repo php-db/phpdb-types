@@ -6,51 +6,50 @@ Applies to: php-db 2.x and 3.x
 
 ## 1. Purpose and boundaries
 
-`phpdb-parser` is the SQL layer for the php-db 2.x/3.x line. It is greenfield: nothing from the
-0.6.x `PhpDb\Sql\*` builder, the `PhpDb\Sql\Platform\*` decorators, or `phpdb-sql92` is carried
-forward.
+`phpdb-parser` is the SQL layer for the php-db 2.x/3.x line. The 0.6.x builder, the old decorator
+platform, and `phpdb-sql92` are not carried forward. The former `PhpDb\Sql\*` classes (statements,
+expressions, predicates, arguments, DDL nodes) migrate from phpdb core into this package for 2.0
+and are redesigned here as the AST and builder model.
 
 The package owns:
 
 - the lexer, parser, and AST for the supported SQL:2023 subset
-- immutable AST nodes and the fluent construction API that produces them
+- the `PhpDb\Sql\*` AST nodes and fluent construction API migrated from phpdb
 - `PlatformInterface`, the compilation strategy implemented by each driver package
 - `AbstractPlatform`, the standard SQL:2023 renderer shared by all platforms
 - `CompiledStatement`, the SQL text and parameter container produced by compilation
 - the capability model keyed by SQL feature ids
-- an optional compatibility bridge for legacy `PhpDb\Sql\*` objects
 
 The package does not own adapters, drivers, connections, result sets, table gateways, or row
 gateways. Those keep their historical names in the new core and consume `CompiledStatement`.
 
 ## 2. Namespace and naming
 
-The root namespace is `PhpDb\Parser\`.
+The root namespace is `PhpDb\Sql\`.
 
-`PhpDb\Sql\` must not be reclaimed for the new AST even though it is the historical home of SQL
-objects. The compatibility bridge has to accept the current `PhpDb\Sql\Expression`,
-`PhpDb\Sql\Literal`, and `PhpDb\Sql\Predicate\*` objects, and PHP cannot load two classes with the
-same fully qualified name. A new `PhpDb\Sql\Select` and the legacy `PhpDb\Sql\Select` cannot
-coexist, and composer would have two PSR-4 prefixes for the same namespace. Keeping the new root
-at `PhpDb\Parser\` allows old and new objects in one process during migration.
+This package is the 2.0 home of the historical `PhpDb\Sql\*` classes. In the 2.0 line phpdb core
+drops its SQL layer and requires `php-db/phpdb-parser`; the classes migrate with their names and
+namespace intact. There is no compatibility bridge and no requirement to load 0.6.x SQL objects in
+the same process: a 2.0 install has one implementation of `PhpDb\Sql\*`, supplied by this package.
+The 0.6.x and 2.0 lines are not mixed.
 
-Historical names are retained below the root.
+Historical names are retained at the root.
 
-| Concept | New fully qualified name | Historical parallel |
+| Concept | Fully qualified name | Notes |
 |---|---|---|
-| Statements | `PhpDb\Parser\Select`, `Insert`, `Update`, `Delete`, `Combine` | `PhpDb\Sql\Select`, ... |
-| Predicates | `PhpDb\Parser\Predicate\Operator`, `In`, `Between`, `Like`, `IsNull`, ... | `PhpDb\Sql\Predicate\*` |
-| Identifiers | `PhpDb\Parser\Argument\Identifier`, `PhpDb\Parser\TableIdentifier` | `PhpDb\Sql\Argument\Identifier`, `PhpDb\Sql\TableIdentifier` |
-| Bound parameters | `PhpDb\Parser\Argument\Value` | `PhpDb\Sql\Argument\Value` |
-| Typed non-parameter literals | `PhpDb\Parser\Argument\Literal` | `PhpDb\Sql\Argument\Literal` |
-| Raw SQL | `PhpDb\Parser\Expression`, `PhpDb\Parser\Literal` | `PhpDb\Sql\Expression`, `PhpDb\Sql\Literal` |
-| DDL | `PhpDb\Parser\Ddl\CreateTable`, `AlterTable`, `DropTable`, `Column\*`, `Constraint\*` | `PhpDb\Sql\Ddl\*` |
-| Platform strategy | `PhpDb\Parser\Platform\PlatformInterface` | `PhpDb\Sql\Platform\Platform` |
-| Base platform | `PhpDb\Parser\Platform\AbstractPlatform` | `PhpDb\Sql\Platform\AbstractPlatform` |
-| Platform decorator | `PhpDb\Parser\Platform\PlatformDecoratorInterface` | `PhpDb\Sql\Platform\PlatformDecoratorInterface` |
-| Compiled output | `PhpDb\Parser\CompiledStatement` | `PhpDb\Sql\SqlInterface::getSqlString()` result split into SQL and parameters |
+| Statements | `PhpDb\Sql\Select`, `Insert`, `Update`, `Delete`, `Combine` | migrated from phpdb, now immutable AST nodes |
+| Predicates | `PhpDb\Sql\Predicate\Operator`, `In`, `Between`, `Like`, `IsNull`, ... | migrated from phpdb |
+| Identifiers | `PhpDb\Sql\Argument\Identifier`, `PhpDb\Sql\TableIdentifier` | migrated from phpdb, now objects quoted by the platform |
+| Bound parameters | `PhpDb\Sql\Argument\Value` | the only path for runtime values |
+| Typed non-parameter literals | `PhpDb\Sql\Argument\Literal` | closed `int`, `bool`, `null`, validated numeric |
+| Raw SQL | `PhpDb\Sql\Expression`, `PhpDb\Sql\Literal` | trusted factories only |
+| DDL | `PhpDb\Sql\Ddl\CreateTable`, `AlterTable`, `DropTable`, `Column\*`, `Constraint\*` | migrated from phpdb |
+| Platform strategy | `PhpDb\Sql\Platform\PlatformInterface` | new contract replacing the decorator platform |
+| Base platform | `PhpDb\Sql\Platform\AbstractPlatform` | standard SQL:2023 renderer |
+| Platform decorator | `PhpDb\Sql\Platform\PlatformDecoratorInterface` | true decorator wrapping a platform |
+| Compiled output | `PhpDb\Sql\CompiledStatement` | replaces the string plus side-channel quoting of `getSqlString()` |
 | Driver platform | `PhpDb\Mysql\Sql\Platform`, `PhpDb\Pgsql\Sql\Platform`, `PhpDb\Sqlite\Sql\Platform` | same class names in the driver packages |
-| Parser entry points | `PhpDb\Parser\StatementParser`, `PhpDb\Parser\ExpressionParser`, `PhpDb\Parser\Lexer` | none |
+| Parser entry points | `PhpDb\Sql\StatementParser`, `PhpDb\Sql\ExpressionParser`, `PhpDb\Sql\Lexer` | new classes at the root |
 
 `CompiledStatement` is deliberately not `PreparedStatement`. A prepared statement in PhpDb is the
 driver-level object (`PhpDb\Adapter\Driver\StatementInterface`, `PhpDb\Adapter\Driver\Pdo\Statement`)
@@ -64,20 +63,20 @@ compiler, not merely discouraged by convention.
 
 - **SEC-001:** No public or protected API accepts a PHP value and returns SQL text. There is no
   replacement for `quoteValue()` or `quoteTrustedValue()` on the parser or platform classes.
-- **SEC-002:** Every runtime value is a `PhpDb\Parser\Argument\Value` node. The emitter writes a
+- **SEC-002:** Every runtime value is a `PhpDb\Sql\Argument\Value` node. The emitter writes a
   placeholder for the node and appends the value to the parameter buffer. Values appear only in
   `CompiledStatement::getParameterContainer()`.
 - **SEC-003:** Direct value rendering is limited to closed typed nodes in
-  `PhpDb\Parser\Argument\Literal`: `int`, `bool`, `null`, and numeric literals the parser created
+  `PhpDb\Sql\Argument\Literal`: `int`, `bool`, `null`, and numeric literals the parser created
   from a validated numeric token. There is no string literal factory. Strings are parameters.
 - **SEC-004:** Identifiers are objects. `Argument\Identifier` holds one unquoted name and the
   platform quotes it by doubling the quote character. Qualified names are built explicitly from
   parts, never by splitting a runtime string. Keyword positions (join type, order direction, nulls
   ordering, set operator) are backed enums.
-- **SEC-005:** Raw SQL exists only as `PhpDb\Parser\Expression` and `PhpDb\Parser\Literal`. They
-  are constructible only by the parser, the compatibility bridge, and an explicit trusted factory
-  (`PhpDb\Parser\TrustedSql::expression()`, `TrustedSql::literal()`). A Mago guard rule forbids
-  construction outside those namespaces.
+- **SEC-005:** Raw SQL exists only as `PhpDb\Sql\Expression` and `PhpDb\Sql\Literal`. They are
+  constructible only by the parser and an explicit trusted factory
+  (`PhpDb\Sql\TrustedSql::expression()`, `TrustedSql::literal()`). Private constructors and a Mago
+  guard rule forbid construction outside those namespaces.
 - **SEC-006:** Parameters are collected during emission, not carried through AST rewrites. A
   rewrite that reorders or duplicates nodes cannot desynchronise placeholder order. The emitter
   asserts placeholder count equals parameter count.
@@ -95,14 +94,13 @@ compiler, not merely discouraged by convention.
 ```
 SQL text (trusted)  -> Lexer -> StatementParser -> AST --+
 PHP builder API     -> AST ------------------------------+-> PlatformDecorator chain -> AbstractPlatform -> CompiledStatement -> Driver::prepare() -> StatementInterface
-Legacy PhpDb\Sql\*  -> LegacyBridge -> AST --------------+
 ```
 
 ```php
-namespace PhpDb\Parser\Platform;
+namespace PhpDb\Sql\Platform;
 
-use PhpDb\Parser\CompiledStatement;
-use PhpDb\Parser\SqlInterface;
+use PhpDb\Sql\CompiledStatement;
+use PhpDb\Sql\SqlInterface;
 
 interface PlatformInterface
 {
@@ -120,7 +118,7 @@ interface PlatformDecoratorInterface extends PlatformInterface
 ```
 
 ```php
-namespace PhpDb\Parser;
+namespace PhpDb\Sql;
 
 final readonly class CompiledStatement
 {
@@ -150,9 +148,9 @@ driver package supplies the concrete implementation.
 
 Two decorators ship with the parser:
 
-- `PhpDb\Parser\Platform\RewritePlatform`: runs an ordered list of AST-to-AST rewriters, then
+- `PhpDb\Sql\Platform\RewritePlatform`: runs an ordered list of AST-to-AST rewriters, then
   delegates to the inner platform.
-- `PhpDb\Parser\Platform\GuardPlatform`: validates the rewritten AST against the capability set
+- `PhpDb\Sql\Platform\GuardPlatform`: validates the rewritten AST against the capability set
   and placement rules, then delegates.
 
 `AbstractPlatform` is the standard SQL:2023 renderer. It has one protected `process*` method per
@@ -163,12 +161,12 @@ placeholder token, operator spelling, function names, type names.
 ```php
 namespace PhpDb\Mysql\Sql;
 
-use PhpDb\Parser\Platform\AbstractPlatform;
-use PhpDb\Parser\Platform\GuardPlatform;
-use PhpDb\Parser\Platform\RewritePlatform;
-use PhpDb\Parser\Platform\ServerVersion;
-use PhpDb\Parser\CompiledStatement;
-use PhpDb\Parser\SqlInterface;
+use PhpDb\Sql\Platform\AbstractPlatform;
+use PhpDb\Sql\Platform\GuardPlatform;
+use PhpDb\Sql\Platform\RewritePlatform;
+use PhpDb\Sql\Platform\ServerVersion;
+use PhpDb\Sql\CompiledStatement;
+use PhpDb\Sql\SqlInterface;
 
 final class Platform extends AbstractPlatform
 {
@@ -203,7 +201,7 @@ line (PostgreSQL 15 for `NULLS NOT DISTINCT`, 16 for `ANY_VALUE` and underscore 
 
 Each driver package (`phpdb-mysql`, `phpdb-pgsql`, `phpdb-sqlite`) supplies:
 
-1. `src/Sql/Platform.php`: extends `PhpDb\Parser\Platform\AbstractPlatform`, implements the
+1. `src/Sql/Platform.php`: extends `PhpDb\Sql\Platform\AbstractPlatform`, implements the
    driver emitter overrides and composes the decorator chain.
 2. `src/Sql/Capabilities.php`: `forVersion(ServerVersion)` returning the supported `SqlFeature` set.
 3. `src/Sql/Platform/` (or `src/Sql/Rewriter/`): AST rewriters for that driver, for example
@@ -211,7 +209,7 @@ Each driver package (`phpdb-mysql`, `phpdb-pgsql`, `phpdb-sqlite`) supplies:
 4. `src/Sql/ParameterTypeMap.php`: maps parser parameter types to driver bind types.
 5. `src/Container/SqlPlatformFactory.php`: builds the platform from driver configuration and the
    detected or configured server version.
-6. A `ConfigProvider` alias from `PhpDb\Parser\Platform\PlatformInterface::class` to the driver
+6. A `ConfigProvider` alias from `PhpDb\Sql\Platform\PlatformInterface::class` to the driver
    platform service.
 
 Driver packages do not define value-quoting methods for the parser path and do not touch raw SQL
@@ -237,21 +235,24 @@ Deferred beyond version 1: `MERGE`, SQL/JSON functions and SQL:2023 JSON extensi
 `MATCH_RECOGNIZE`, and SQL/PGQ property graph queries. They parse to a named
 `UnsupportedFeatureException`, not a generic syntax error.
 
-## 8. Legacy compatibility bridge
+## 8. Migration from 0.6.x to 2.0
 
-`PhpDb\Parser\Compat\LegacyBridge` converts current `PhpDb\Sql\*` objects into new AST nodes.
+There is no compatibility bridge. The 2.0 line moves the `PhpDb\Sql\*` classes out of phpdb core
+and into phpdb-parser, replacing their implementations with the AST and builder model in this
+document. A 2.0 application requires phpdb-parser and upgrades its calls; there is no shim that
+accepts 0.6.x objects.
 
-| Legacy input | AST result |
+| 0.6.x class or call | 2.0 home and behavior |
 |---|---|
-| `Predicate\Operator`, `In`, `NotIn`, `Between`, `Like`, `IsNull`, `IsNotNull` | matching `PhpDb\Parser\Predicate\*` node; operands become `Argument\Value` |
-| `Predicate\Expression`, `Sql\Expression` with a format string and values | format string parsed by `ExpressionParser`; each placeholder becomes `Argument\Value` bound to its value; placeholder count mismatch throws |
-| `Sql\Literal`, `Predicate\Literal` | parsed by `ExpressionParser` by default; unparseable text is rejected |
-| `Argument\Value`, `Argument\Values`, `Argument\Identifier`, `Argument\Literals` | matching new argument node |
-| any other `ExpressionInterface` implementation | rejected with a clear exception, no raw fallback |
+| `PhpDb\Sql\Select`, `Insert`, `Update`, `Delete`, `Combine` | `PhpDb\Sql\*` immutable AST nodes with fluent construction |
+| `PhpDb\Sql\Predicate\*` | `PhpDb\Sql\Predicate\*`; every value operand is `Argument\Value` |
+| `PhpDb\Sql\Expression`, `Literal` | raw SQL nodes, parser-validated or built through `TrustedSql`; no `quoteValue` substitution |
+| `PhpDb\Sql\Argument\*` | typed argument nodes; values are parameters, identifiers are objects |
+| `PhpDb\Sql\Ddl\*` | `PhpDb\Sql\Ddl\*` AST nodes rendered by platforms |
+| `PhpDb\Sql\Platform\*` | `PhpDb\Sql\Platform\*` strategy and true decorators; driver platforms live in driver packages |
+| `PhpDb\Sql\Sql::prepareStatementForSqlObject()` | `PlatformInterface::compile()` returns `CompiledStatement`; the driver `prepare()` consumes it |
 
-Raw passthrough for an unparseable `Literal` requires the explicit `LegacyBridge::allowUnparsedLiterals()`
-opt-in, which marks the caller as leaving the invariant. The bridge lives in the parser package but
-depends on legacy classes only at call time, so `php-db/phpdb` 0.6.x stays a dev/suggest dependency.
+`phpdb-sql92` is not migrated and is not part of the 2.x/3.x line.
 
 ## 9. Verification and enforcement
 
@@ -263,5 +264,5 @@ depends on legacy classes only at call time, so `php-db/phpdb` 0.6.x stays a dev
 - Placeholder-count assertions run for every compiled statement.
 - Parser and lexer tests assert source spans on errors, round-trip parsed statements, and fuzz
   malformed input for crashes and hangs.
-- Mago guard rules forbid `Expression`/`Literal`/`TrustedSql` construction outside the parser,
-  bridge, and explicit factory, and forbid interpolating values into SQL-bearing constructors.
+- Mago guard rules forbid `Expression`/`Literal`/`TrustedSql` construction outside the parser and
+  explicit factory, and forbid interpolating values into SQL-bearing constructors.

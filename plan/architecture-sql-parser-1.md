@@ -13,38 +13,44 @@ tags: [architecture, feature, parser, sql, security]
 ![Status: Planned](https://img.shields.io/badge/status-Planned-blue)
 
 This plan delivers version 1 of `php-db/phpdb-parser`, the SQL layer for the php-db 2.x/3.x line.
-It is a greenfield package: it does not adopt the 0.6.x `PhpDb\Sql\*` builder, the old decorator
-platform, or `phpdb-sql92`. It owns the lexer, parser, AST, builder API, platform compilation
-contract, standard SQL:2023 renderer, capability model, and an optional compatibility bridge for
-current `Expression`, `Predicate`, and `Literal` classes. Dialect packages supply the per-driver
-platform strategy.
+It is the 2.0 home of the historical `PhpDb\Sql\*` classes: they migrate from phpdb core into this
+package and are redesigned as the AST and builder model. The 0.6.x builder, the old decorator
+platform, and `phpdb-sql92` are not carried forward. There is no compatibility bridge. It owns the
+lexer, parser, AST, builder API, platform compilation contract, standard SQL:2023 renderer, and
+capability model. Dialect packages supply the per-driver platform strategy.
 
 The governing design is in [docs/architecture.md](../docs/architecture.md). Every task below maps
 to that document.
 
 ## 1. Requirements & Constraints
 
-- **REQ-001**: The package is `php-db/phpdb-parser`, PSR-4 root namespace `PhpDb\Parser\`, requiring
+- **REQ-001**: The package is `php-db/phpdb-parser`, PSR-4 root namespace `PhpDb\Sql\`, requiring
   PHP `~8.3.0 || ~8.4.0 || ~8.5.0`.
-- **REQ-002**: The package owns `Lexer`, `StatementParser`, `ExpressionParser`, AST nodes for the
-  version 1 grammar, the fluent AST builder API, `PlatformInterface`, `AbstractPlatform`,
-  `CompiledStatement`, `ParameterContainer`, `Capabilities`, `SqlFeature`, and `Compat\LegacyBridge`.
+- **REQ-002**: The package owns the migrated `PhpDb\Sql\*` classes (`Select`, `Insert`, `Update`,
+  `Delete`, `Combine`, `Expression`, `Literal`, `TableIdentifier`, `Argument\*`, `Predicate\*`,
+  `Ddl\*`), `Lexer`, `StatementParser`, `ExpressionParser`, the fluent AST builder API,
+  `PlatformInterface`, `AbstractPlatform`, `CompiledStatement`, `ParameterContainer`,
+  `Capabilities`, and `SqlFeature`.
 - **REQ-003**: Parser input is standard SQL:2023 only. Dialect SQL is output only and is never
   parsed back.
 - **REQ-004**: Compilation output is `CompiledStatement`, carrying SQL text with placeholders and a
   positional `ParameterContainer`. The new adapter path prepares and executes it.
 - **REQ-005**: Driver packages `phpdb-mysql`, `phpdb-pgsql`, and `phpdb-sqlite` each supply
   `PhpDb\<Driver>\Sql\Platform`, capabilities, rewriters, a container factory, and a `ConfigProvider`
-  alias for `PhpDb\Parser\Platform\PlatformInterface::class`.
-- **REQ-006**: The package has no runtime dependency on `php-db/phpdb` 0.6.x or on any driver
-  package. Legacy classes may appear only in `suggest` and `require-dev` for bridge tests.
-- **REQ-007**: Historical PhpDb names are used below the `PhpDb\Parser\` root: `Select`, `Insert`,
+  alias for `PhpDb\Sql\Platform\PlatformInterface::class`.
+- **REQ-006**: The package has no runtime dependency on `php-db/phpdb` or on any driver package.
+  In the 2.0 line phpdb core requires `php-db/phpdb-parser`; the dependency direction is core to
+  parser.
+- **REQ-007**: Historical PhpDb names are retained at the `PhpDb\Sql\` root: `Select`, `Insert`,
   `Update`, `Delete`, `Combine`, `TableIdentifier`, `Expression`, `Literal`, `Predicate\*`,
-  `Argument\*`, `Ddl\*`, `PlatformInterface`, `AbstractPlatform`, `PlatformDecoratorInterface`,
-  `SqlFeature` is new, `CompiledStatement` is new.
+  `Argument\*`, `Ddl\*`, `PlatformInterface`, `AbstractPlatform`, `PlatformDecoratorInterface`.
+  `SqlFeature`, `CompiledStatement`, `Lexer`, `StatementParser`, and `ExpressionParser` are new.
 - **REQ-008**: Version 1 grammar covers expressions, `SELECT` (CTEs, joins, grouping, windows,
   `ORDER BY`, `FETCH FIRST`/`OFFSET`, set operators), `INSERT`, `UPDATE`, `DELETE`, and basic
   `CREATE TABLE`, `ALTER TABLE`, `DROP TABLE` DDL.
+- **REQ-009**: There is no compatibility bridge and no shim accepting 0.6.x SQL objects. The 0.6.x
+  and 2.0 lines are not mixed; a 2.0 install has one implementation of `PhpDb\Sql\*`, supplied by
+  this package.
 - **SEC-001**: No public or protected method on parser or platform classes accepts a PHP value and
   returns SQL text. `quoteValue()` and `quoteTrustedValue()` have no counterpart in the new line.
 - **SEC-002**: Every runtime value is an `Argument\Value` node. The emitter writes a placeholder
@@ -56,15 +62,15 @@ to that document.
   the platform with quote-character doubling. Qualified names are built from explicit parts.
   Keyword positions (join type, order direction, nulls ordering, set operator) are backed enums.
 - **SEC-005**: Raw SQL exists only as `Expression` and `Literal`, constructible only through
-  `PhpDb\Parser\TrustedSql` or the parser. Mago guard rules forbid other construction sites.
+  `PhpDb\Sql\TrustedSql` or the parser. Mago guard rules forbid other construction sites.
 - **SEC-006**: Parameters are collected during emission, not stored in nodes or carried through
   rewrites. The emitter asserts placeholder count equals parameter count.
 - **SEC-007**: `GuardPlatform` rejects `Argument\Value` in non-parameter positions and rejects
   constructs outside `Capabilities` with `UnsupportedFeatureException` carrying feature id and
   `SourceSpan`. There is no best-effort fallback.
-- **CON-001**: The root namespace must not be `PhpDb\Sql\`. The compatibility bridge must load
-  legacy `PhpDb\Sql\*` classes in the same process as the new AST, which is impossible if both use
-  the same fully qualified names.
+- **CON-001**: The root namespace is `PhpDb\Sql\`. Because 2.0 migrates the former SQL classes out
+  of phpdb core into this package, the historical namespace is reclaimed intact. No 0.6.x
+  compatibility layer is built and no coexistence between 0.6.x and 2.0 SQL classes is required.
 - **CON-002**: Do not refactor or delete `phpdb-sql92`; it is outside the 2.x/3.x line.
 - **CON-003**: Do not use SQL:2023 features as the conformance baseline. The lowest common
   denominator is SQL-92 core; later features are capability-tagged and optional.
@@ -89,7 +95,7 @@ to that document.
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
-| TASK-001 | Create `composer.json`: name `php-db/phpdb-parser`, description "SQL:2023 parser and platform compilation layer for php-db", license BSD-3-Clause, PHP `~8.3.0 \|\| ~8.4.0 \|\| ~8.5.0`, PSR-4 `PhpDb\\Parser\\` -> `src/`, autoload-dev `PhpDbTest\\Parser\\` -> `test/unit/`, require-dev `phpunit/phpunit`, `infection/infection`, `php-db/phpdb-qa-tools`, and scripts `check`, `cs-check`, `cs-fix`, `static-analysis`, `test`, `test-coverage`, `mutation-test`. | | |
+| TASK-001 | Create `composer.json`: name `php-db/phpdb-parser`, description "SQL:2023 parser and platform compilation layer for php-db", license BSD-3-Clause, PHP `~8.3.0 \|\| ~8.4.0 \|\| ~8.5.0`, PSR-4 `PhpDb\\Sql\\` -> `src/`, autoload-dev `PhpDbTest\\Sql\\` -> `test/unit/`, require-dev `phpunit/phpunit`, `infection/infection`, `php-db/phpdb-qa-tools`, and scripts `check`, `cs-check`, `cs-fix`, `static-analysis`, `test`, `test-coverage`, `mutation-test`. | | |
 | TASK-002 | Create tooling files: `mago.toml` extending `vendor/php-db/phpdb-qa-tools/mago.toml` with `php-version = "8.3.0"` and source paths `src`, `test`; `phpunit.xml.dist` with a unit test suite over `./test/unit` and `./test/security`, strict output/deprecation flags, and `cacheDirectory=".phpunit.cache"`; `.gitattributes` export-ignore entries; `.github/workflows/continuous-integration.yml` PHP 8.3, 8.4, and 8.5 matrix running `composer check`. | | |
 | TASK-003 | Create `src/Exception/ExceptionInterface.php`, `src/Exception/RuntimeException.php`, `src/Exception/InvalidArgumentException.php`, and `src/Exception/UnsupportedFeatureException.php`. Implement named constructors `forUnsupportedFeature(SqlFeature $feature, ?SourceSpan $span, ?string $platformName = null)`, `forInvalidPlacement(string $position, string $nodeClass, ?SourceSpan $span = null)`, and `forPlaceholderCountMismatch(int $emitted, int $collected)`. | | |
 | TASK-004 | Create `src/SourceSpan.php` with readonly `startLine`, `startColumn`, `endLine`, `endColumn`, and `src/Platform/ServerVersion.php` parsing `major.minor.patch` with named constructor `fromString(string $version)`. Add unit tests in `test/unit/SourceSpanTest.php` and `test/unit/Platform/ServerVersionTest.php`. | | |
@@ -106,7 +112,7 @@ to that document.
 | TASK-007 | Create `src/Argument/Identifier.php` holding one unquoted name with `getName(): string`, `src/Argument/QualifiedIdentifier.php` constructed only from an explicit list of `Identifier` parts with `getParts(): array`, and `src/TableIdentifier.php` supporting schema, table, and alias through explicit constructors. Parsing dotted strings is not provided on any identifier class. | | |
 | TASK-008 | Create `src/Argument/Value.php` as the parameter node holding `mixed $value` and `?ParameterType $type`; create `src/ParameterType.php` enum with `String`, `Integer`, `Float`, `Boolean`, `Binary`, `Date`, `DateTime`, `Time`, and `LargeObject`. Add unit tests confirming arbitrary strings, objects, and SQL fragments remain encapsulated and expose no SQL string. | | |
 | TASK-009 | Create `src/Argument/Literal.php` with named constructors `fromInt(int $value)`, `fromBool(bool $value)`, `fromNull()`, and `fromValidatedNumeric(string $digits)` that accepts only `/^[+-]?[0-9]+(\.[0-9]+)?$/` and is documented as parser-only. No string factory exists. Add `test/unit/Argument/LiteralTest.php` covering rejection of string input and rejection of invalid numeric text. | | |
-| TASK-010 | Create `src/Expression.php` and `src/Literal.php` as the raw-SQL nodes with private constructors and static factories restricted to `src/TrustedSql.php` (`TrustedSql::expression(string $sql): Expression`, `TrustedSql::literal(string $sql): Literal`). Mark both `@internal` for construction and add the Mago guard rule forbidding `new Expression`, `new Literal`, and `TrustedSql` outside `src/TrustedSql.php`, `src/StatementParser.php`, `src/ExpressionParser.php`, and `src/Compat/`. | | |
+| TASK-010 | Create `src/Expression.php` and `src/Literal.php` as the raw-SQL nodes with private constructors and static factories restricted to `src/TrustedSql.php` (`TrustedSql::expression(string $sql): Expression`, `TrustedSql::literal(string $sql): Literal`). Mark both `@internal` for construction and add the Mago guard rule forbidding `new Expression`, `new Literal`, and `TrustedSql` outside `src/TrustedSql.php`, `src/StatementParser.php`, and `src/ExpressionParser.php`. | | |
 | TASK-011 | Add `test/unit/Argument/IdentifierTest.php` proving quote characters, dots, and whitespace remain part of one identifier name and are not split or interpreted before platform quoting. | | |
 
 ### Implementation Phase 3
@@ -157,44 +163,35 @@ to that document.
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
-| TASK-029 | In `phpdb-mysql`, create `src/Sql/Platform.php` extending `PhpDb\Parser\Platform\AbstractPlatform` with backtick identifier quoting, `?` placeholders, MySQL type spellings, and MySQL function names. Create `src/Sql/Capabilities.php` keyed by `ServerVersion`, `src/Sql/Rewriter/FetchFirstToLimit.php`, `src/Sql/Rewriter/OffsetWithoutLimit.php`, `src/Sql/ParameterTypeMap.php`, and `src/Container/SqlPlatformFactory.php`; register the `PhpDb\Parser\Platform\PlatformInterface::class` alias in `ConfigProvider`. | | |
+| TASK-029 | In `phpdb-mysql`, create `src/Sql/Platform.php` extending `PhpDb\Sql\Platform\AbstractPlatform` with backtick identifier quoting, `?` placeholders, MySQL type spellings, and MySQL function names. Create `src/Sql/Capabilities.php` keyed by `ServerVersion`, `src/Sql/Rewriter/FetchFirstToLimit.php`, `src/Sql/Rewriter/OffsetWithoutLimit.php`, `src/Sql/ParameterTypeMap.php`, and `src/Container/SqlPlatformFactory.php`; register the `PhpDb\Sql\Platform\PlatformInterface::class` alias in `ConfigProvider`. | | |
 | TASK-030 | In `phpdb-pgsql`, create `src/Sql/Platform.php` with double-quote identifier quoting, `?` placeholders, PostgreSQL type spellings, and PostgreSQL function names; `src/Sql/Capabilities.php` keyed by version with `NULLS NOT DISTINCT` from 15, `ANY_VALUE` and underscore literals from 16; and the container factory and `ConfigProvider` alias. | | |
 | TASK-031 | In `phpdb-sqlite`, create `src/Sql/Platform.php` with double-quote identifier quoting, `?` placeholders, SQLite type affinity mapping, and SQLite function names; `src/Sql/Capabilities.php` reflecting the SQLite column of the research matrix; and the container factory and `ConfigProvider` alias. | | |
 | TASK-032 | Add per-driver unit tests in each driver package under `test/unit/Sql/PlatformTest.php`, `test/unit/Sql/CapabilitiesTest.php`, and `test/unit/Sql/RewriterTest.php`. Add a shared data provider in phpdb-parser `test/unit/Platform/CapabilityMatrixTest.php` asserting the Feature x Platform expectations from the research matrix. | | |
 
 ### Implementation Phase 7
 
-- GOAL-007: Implement the optional compatibility bridge for current PhpDb SQL objects.
-
-| Task | Description | Completed | Date |
-|------|-------------|-----------|------|
-| TASK-033 | Create `src/Compat/LegacyBridge.php` with `statement(object $legacy): SqlInterface`, mapping `PhpDb\Sql\Select`, `Insert`, `Update`, `Delete`, and `Combine`, the `Predicate\*` classes listed in the architecture document, and `Argument\Value`, `Argument\Values`, `Argument\Identifier`, `Argument\Literals` onto the new nodes. Unknown `ExpressionInterface` implementations throw `InvalidArgumentException`. | | |
-| TASK-034 | In `LegacyBridge`, convert `PhpDb\Sql\Expression` and `Predicate\Expression` format strings plus values by passing the format string through `ExpressionParser` and binding each placeholder to `Argument\Value`; a placeholder count mismatch throws `InvalidArgumentException::forPlaceholderCountMismatch()`. Convert `PhpDb\Sql\Literal` and `Predicate\Literal` through `ExpressionParser` by default and reject unparseable text. Provide `allowUnparsedLiterals()` as the only opt-in to a raw `Literal` node. | | |
-| TASK-035 | Add `test/unit/Compat/LegacyBridgeTest.php` using legacy objects from `php-db/phpdb` 0.6.x as `require-dev`. Cover every mapped class, placeholder binding, mismatch rejection, literal parse-or-reject, and the explicit raw opt-in. Add `php-db/phpdb` to `suggest` with a note that it is only needed when the bridge is used. | | |
-
-### Implementation Phase 8
-
-- GOAL-008: Prove the security invariant across the full surface and prepare the first tagged
+- GOAL-007: Prove the security invariant across the full surface and prepare the first tagged
   release.
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
-| TASK-036 | Create `test/security/InjectionPayloadCorpusTest.php` and `test/security/InjectionPayloadCorpus.php`. Payloads include single and double quotes, backslash, null byte, line comment, block comment, semicolon, UNION SELECT fragment, and closing parentheses. For every builder value position and every platform, assert the emitted SQL string is byte-identical regardless of payload and the payload appears only in `CompiledStatement::getParameterContainer()`. | | |
-| TASK-037 | Create `test/security/IdentifierQuotingTest.php` feeding adversarial identifier names to each platform and asserting quote-character doubling and no structural change. Create `test/security/PlaceholderInvariantTest.php` asserting every emitted placeholder has exactly one parameter and no compiled statement exposes a value-rendering API. | | |
-| TASK-038 | Add Mago guard rules: forbid `Expression`, `Literal`, and `TrustedSql` construction outside the allowlisted files; forbid `string` interpolation or concatenation in constructors of SQL-bearing nodes and in `AbstractPlatform` protected `process*` methods. Verify `mago guard` fails on a fixture that violates each rule. | | |
-| TASK-039 | Run full verification: `composer check` on PHP 8.3, 8.4, and 8.5; PHPUnit unit and security suites; Infection mutation run on `src/`; confirm no `quoteValue` or `quoteTrustedValue` exists in `src/`. | | |
-| TASK-040 | Finalize `README.md` with install, parser, platform compilation, driver integration, and legacy bridge examples. Tag `0.1.0-alpha.1` on branch `0.1.x` in the private repository. | | |
+| TASK-033 | Create `test/security/InjectionPayloadCorpusTest.php` and `test/security/InjectionPayloadCorpus.php`. Payloads include single and double quotes, backslash, null byte, line comment, block comment, semicolon, UNION SELECT fragment, and closing parentheses. For every builder value position and every platform, assert the emitted SQL string is byte-identical regardless of payload and the payload appears only in `CompiledStatement::getParameterContainer()`. | | |
+| TASK-034 | Create `test/security/IdentifierQuotingTest.php` feeding adversarial identifier names to each platform and asserting quote-character doubling and no structural change. Create `test/security/PlaceholderInvariantTest.php` asserting every emitted placeholder has exactly one parameter and no compiled statement exposes a value-rendering API. | | |
+| TASK-035 | Add Mago guard rules: forbid `Expression`, `Literal`, and `TrustedSql` construction outside the allowlisted files; forbid `string` interpolation or concatenation in constructors of SQL-bearing nodes and in `AbstractPlatform` protected `process*` methods. Verify `mago guard` fails on a fixture that violates each rule. | | |
+| TASK-036 | Run full verification: `composer check` on PHP 8.3, 8.4, and 8.5; PHPUnit unit and security suites; Infection mutation run on `src/`; confirm no `quoteValue` or `quoteTrustedValue` exists in `src/`. | | |
+| TASK-037 | Finalize `README.md` and `docs/architecture.md` with install, parser, platform compilation, driver integration, and 0.6.x to 2.0 migration examples. Tag `0.1.0-alpha.1` on branch `0.1.x` in the private repository. | | |
 
 ## 3. Alternatives
 
 - **ALT-001**: Refactor `phpdb-sql92` into `phpdb-sql2023` with a parser. Rejected because
   `phpdb-sql92` is a small conformance platform and belongs to the 0.6.x line; the new layer is
   greenfield and must not carry old concepts. `phpdb-sql92` is left untouched.
-- **ALT-002**: Reuse `PhpDb\Sql\*` builders as the AST. Rejected because they are mutable,
-  interleave rendering with state, cannot represent SQL:2023 constructs, and their namespace
-  cannot coexist with legacy classes needed by the compatibility bridge.
-- **ALT-003**: Put the new parser in `PhpDb\Sql\`. Rejected per CON-001: fully qualified name
-  collision with the legacy classes the bridge must accept.
+- **ALT-002**: Keep the existing `PhpDb\Sql\*` builder implementations as the AST. Rejected
+  because they are mutable, interleave rendering with state, and cannot represent SQL:2023
+  constructs. Their class names migrate to this package, but their implementation is redesigned.
+- **ALT-003**: Keep the SQL classes in phpdb core and put the parser in a separate `PhpDb\Parser\`
+  namespace. Rejected because 2.0 moves the SQL layer out of core into this package; duplicating
+  the historical names or building a shim would contradict the greenfield goal.
 - **ALT-004**: Generate the parser from a grammar (ANTLR, lemon, or similar). Rejected because of
   the runtime or generated-code dependency and poor control of source spans and error messages.
   Hand-written recursive descent plus Pratt gives precise spans and no dependency.
@@ -212,9 +209,7 @@ to that document.
 - **DEP-002**: `php-db/phpdb-qa-tools` 0.1.x-dev for the shared Mago configuration.
 - **DEP-003**: `phpunit/phpunit` and `infection/infection` as development dependencies.
 - **DEP-004**: Sibling repositories `phpdb-mysql`, `phpdb-pgsql`, and `phpdb-sqlite` for Phase 6.
-- **DEP-005**: `php-db/phpdb` 0.6.x as an optional development-only dependency for the
-  compatibility bridge tests in Phase 7.
-- **DEP-006**: The capability research matrix recorded in `docs/architecture.md` for Phase 6
+- **DEP-005**: The capability research matrix recorded in `docs/architecture.md` for Phase 6
   data providers.
 
 ## 5. Files
@@ -235,13 +230,12 @@ to that document.
 - **FILE-008**: `src/Platform/PlatformInterface.php`, `src/Platform/PlatformDecoratorInterface.php`,
   `src/Platform/AbstractPlatform.php`, `src/Platform/Platform.php`, `src/Platform/RewritePlatform.php`,
   `src/Platform/AstRewriterInterface.php`, `src/Platform/GuardPlatform.php`.
-- **FILE-009**: `src/Compat/LegacyBridge.php`.
-- **FILE-010**: Driver package files in `phpdb-mysql/src/Sql/Platform.php`,
+- **FILE-009**: Driver package files in `phpdb-mysql/src/Sql/Platform.php`,
   `phpdb-mysql/src/Sql/Capabilities.php`, `phpdb-mysql/src/Sql/Rewriter/FetchFirstToLimit.php`,
   `phpdb-mysql/src/Sql/Rewriter/OffsetWithoutLimit.php`, `phpdb-mysql/src/Sql/ParameterTypeMap.php`,
   `phpdb-mysql/src/Container/SqlPlatformFactory.php`, and the matching files in `phpdb-pgsql` and
   `phpdb-sqlite`.
-- **FILE-011**: `test/unit/**`, `test/security/**`, and per-driver `test/unit/Sql/**`.
+- **FILE-010**: `test/unit/**`, `test/security/**`, and per-driver `test/unit/Sql/**`.
 
 ## 6. Testing
 
@@ -256,13 +250,11 @@ to that document.
 - **TEST-007**: Driver platform tests for MySQL, PostgreSQL, and SQLite emission, capability
   profiles, and rewriters.
 - **TEST-008**: Capability matrix test data provider matching the published research matrix.
-- **TEST-009**: Legacy bridge tests for every mapped legacy class, placeholder binding, parse or
-  reject behavior, and the explicit raw opt-in.
-- **TEST-010**: Injection payload corpus test across every builder value position and platform.
-- **TEST-011**: Adversarial identifier quoting tests and placeholder-count invariant tests.
-- **TEST-012**: Mago guard fixture tests proving forbidden raw-node construction and SQL
+- **TEST-009**: Injection payload corpus test across every builder value position and platform.
+- **TEST-010**: Adversarial identifier quoting tests and placeholder-count invariant tests.
+- **TEST-011**: Mago guard fixture tests proving forbidden raw-node construction and SQL
   interpolation fail static analysis.
-- **TEST-013**: Infection mutation run and coverage check in continuous integration.
+- **TEST-012**: Infection mutation run and coverage check in continuous integration.
 
 ## 7. Risks & Assumptions
 
@@ -275,12 +267,14 @@ to that document.
 - **RISK-004**: A developer bypasses the invariant by constructing raw nodes or interpolating
   values. Mitigation: private raw constructors, `TrustedSql` factory allowlist, Mago guard rules,
   and code review checklist item.
-- **RISK-005**: Namespace migration friction when old and new packages coexist. Mitigation:
-  `PhpDb\Parser\` root, compatibility bridge, and no runtime dependency on old phpdb.
+- **RISK-005**: 0.6.x applications upgrading to 2.0 must adopt the new AST semantics with no shim.
+  Mitigation: `PhpDb\Sql\` root keeps the class names, `docs/architecture.md` maps old classes to
+  new behavior, and TASK-037 documents migration examples.
 - **RISK-006**: A rewriter duplicates a node and changes parameter count. Mitigation: parameters
   are collected during emission and the emitter asserts placeholder count equals parameter count.
-- **ASSUMPTION-001**: The php-db 2.x core removes the old `PhpDb\Sql\*` builder and its adapters
-  execute only prepared statements built from `CompiledStatement`.
+- **ASSUMPTION-001**: The php-db 2.x core removes its `PhpDb\Sql\*` classes, requires
+  `php-db/phpdb-parser`, and its adapters execute only prepared statements built from
+  `CompiledStatement`.
 - **ASSUMPTION-002**: Driver packages can depend on `php-db/phpdb-parser` and register their
   platform through `ConfigProvider`.
 - **ASSUMPTION-003**: PHP 8.3 is the minimum supported version for the 2.x/3.x line.
