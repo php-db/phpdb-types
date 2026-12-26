@@ -31,6 +31,11 @@ repository is not the final home.
   `PhpDb\Pgsql\*`, `phpdb-sqlite` is `PhpDb\Sqlite\*`.
 - Named adapters (`ReadAdapter`, `WriteAdapter`) remain the only named entry point, provided by
   phpdb's adapter abstract factory; each named adapter owns its driver and platform.
+- Retained in phpdb 2.0 core: TableGateway, RowGateway, ResultSet, and the Feature system
+  (`PhpDb\Feature\FeatureInterface`, `TableGateway\Feature\*`, `RowGateway\Feature\*`). Gateways
+  compile the new `PhpDb\Sql\*` AST through `PlatformInterface::compile()`.
+- ResultSet is refactored to `IteratorAggregate` with generators, replacing the hand-rolled
+  `Iterator` and `RowBufferState` internals.
 - Security invariant: no PHP value can reach compiled SQL text. Runtime values are always bound
   parameters.
 

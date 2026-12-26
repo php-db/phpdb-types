@@ -26,7 +26,9 @@ The package owns:
 - the capability model keyed by SQL feature ids
 
 The package does not own adapters, drivers, connections, result sets, table gateways, or row
-gateways. Those keep their historical names in the new core and consume `CompiledStatement`.
+gateways. Those are retained in phpdb core with their historical names, consume `CompiledStatement`,
+and are planned in section 9. ResultSet is refactored to use generators instead of hand-rolled
+iterators during the 2.0 migration.
 
 ## 2. Namespace and naming
 
@@ -297,7 +299,72 @@ Deferred beyond version 1: `MERGE`, SQL/JSON functions and SQL:2023 JSON extensi
 `MATCH_RECOGNIZE`, and SQL/PGQ property graph queries. They parse to a named
 `UnsupportedFeatureException`, not a generic syntax error.
 
-## 9. Migration from 0.6.x to 2.0
+## 9. Retained components: TableGateway, RowGateway, ResultSet, Feature
+
+Only the SQL layer is greenfield. TableGateway, RowGateway, ResultSet, and the Feature system are
+retained in phpdb core with their historical namespaces and are adapted to the new SQL and adapter
+contracts.
+
+Retained classes:
+
+- `PhpDb\TableGateway\*`: `TableGateway`, `AbstractTableGateway`, `TableGatewayInterface`,
+  `Exception\*`, and `Feature\*` (`FeatureInterface`, `FeatureSet`, `AbstractFeature`,
+  `EventFeature`, `EventFeatureEventsInterface`, `EventFeature\TableGatewayEvent`,
+  `GlobalAdapterFeature`, `MetadataFeature`, `PrimaryReplicaFeature`, `MasterSlaveFeature`,
+  `RowGatewayFeature`, `SequenceFeature`).
+- `PhpDb\RowGateway\*`: `RowGateway`, `AbstractRowGateway`, `RowGatewayInterface`, `Exception\*`,
+  and `Feature\*` (`FeatureInterface`, `FeatureSet`).
+- `PhpDb\ResultSet\*`: `ResultSetInterface`, `AbstractResultSet`, `ResultSet`, `ArrayResultSet`,
+  `HydratingResultSet`, `ObjectResultSet`, `RowPrototypeResultSet`, `RowPrototypeInterface`,
+  `ResultSetReturnType`, the narrow result set interfaces, and `Exception\*`.
+- `PhpDb\Feature\FeatureInterface`: the base feature contract.
+
+Adaptation rules:
+
+- Gateways construct migrated `PhpDb\Sql\*` AST nodes and compile them through the adapter's
+  `PhpDb\Sql\Platform\PlatformInterface` to a `CompiledStatement`, then prepare and execute
+  through the driver. TableGateway and RowGateway no longer depend on a `PhpDb\Sql\Sql` object or
+  on `getSqlString()`.
+- No gateway or feature reads `PlatformInterface::getName()`; that method is removed. In
+  particular, `SequenceFeature` currently branches on `$platform->getName()` and builds raw SQL
+  strings. In 2.0 it uses `SqlFeature` capabilities and AST-built statements instead.
+- Any SQL built inside a feature goes through the AST and platform compilation, not raw string
+  concatenation.
+- Read/write split features (`PrimaryReplicaFeature`, `MasterSlaveFeature`) are retained for
+  compatibility, but the preferred 2.0 composition for read/write splitting is named adapters
+  (section 7). Feature wiring must work with the named adapter services.
+- `RowGatewayFeature` continues to populate a `RowPrototypeResultSet` with a `RowGateway`
+  prototype; `RowGatewayInterface` continues to extend `RowPrototypeInterface`.
+
+### ResultSet as generators
+
+The 0.6.x `AbstractResultSet` hand-rolls `Iterator` with `RowBufferState`, `$position`,
+`$sourcePosition`, `$readsDirectly`, `$storesRows`, `$storesMappedRows`, `$bufferedRows`, and
+manual `rewind()`, `valid()`, `next()`, `key()`, and `current()` methods. The 2.0 ResultSet replaces
+this with `IteratorAggregate` and generators:
+
+- `ResultSetInterface` extends `IteratorAggregate` and `Countable`. `getIterator(): Traversable`
+  returns a generator; `foreach`, `iterator_to_array()`, and `toArray()` consume it.
+- `AbstractResultSet` owns one generator pipeline. The data source is resolved to an `Iterator`
+  (arrays become `ArrayIterator`), each raw row passes through `mapRow()`, and rows are yielded.
+- `buffer()` called before iteration switches to a buffering generator that stores rows as they
+  are read and yields them again on every later iteration. Unbuffered iteration is single-pass.
+  Calling `buffer()` after iteration has started keeps the historical exception behavior.
+- Row identity semantics are preserved: `ResultSet` maps fresh rows on each buffered pass;
+  `HydratingResultSet` hands out the same hydrated objects on later buffered passes;
+  `RowPrototypeResultSet` clones the prototype per raw row; `ArrayResultSet` yields arrays;
+  `ObjectResultSet` passes object rows through untouched. The old `HOLDS_MAPPED_ROWS` flag becomes
+  an explicit per-result-set choice in the generator pipeline.
+- `getFieldCount()` peeks the first row once through the generator and caches the count.
+  `count()` returns the buffered count or the `Countable` data source count. `initialize()` and
+  clone semantics are preserved so TableGateway can keep cloning its result set prototype and
+  calling `initialize($result)`.
+- `RowBufferState` and the manual iterator state are removed. Direct calls to `rewind()`,
+  `valid()`, `next()`, `key()`, and `current()` on a result set are not part of the 2.0 API; this
+  is a 2.0 major-version change and affected callers in phpdb and webware are audited during
+  migration.
+
+## 10. Migration from 0.6.x to 2.0
 
 There is no compatibility bridge. The 2.0 line moves the `PhpDb\Sql\*` classes out of phpdb core
 and replaces their implementations with the AST and builder model in this document. A 2.0
@@ -314,10 +381,12 @@ migrates into `php-db/phpdb` branch `2.0.x` with git history preserved.
 | `PhpDb\Sql\Platform\*` | `PhpDb\Sql\Platform\*` strategy and true decorators; driver platforms live in driver packages; `PlatformInterface::getName()` is removed |
 | `PhpDb\Sql\Sql::prepareStatementForSqlObject()` | `PlatformInterface::compile()` returns `CompiledStatement`; the driver `prepare()` consumes it |
 | `PhpDb\Container\AbstractAdapterInterfaceFactory` | retained for named adapters; each named adapter resolves its own driver and platform through `PhpDb\<Driver>\Container\SqlPlatformFactory` |
+| `PhpDb\ResultSet\*` | retained; `ResultSetInterface` becomes `IteratorAggregate` with generators; `RowBufferState` and manual iterator internals are removed |
+| `PhpDb\TableGateway\*`, `PhpDb\RowGateway\*`, `PhpDb\Feature\FeatureInterface` | retained; gateways compile `PhpDb\Sql\*` AST to `CompiledStatement`; features drop platform-name branching and raw SQL |
 
 `phpdb-sql92` is not migrated and is not part of the 2.x/3.x line.
 
-## 10. Verification and enforcement
+## 11. Verification and enforcement
 
 - `test/security/InjectionPayloadCorpusTest.php` runs a payload corpus (quotes, backslashes, null
   bytes, comment markers, stacked-statement fragments) through every builder value position and
@@ -330,6 +399,11 @@ migrates into `php-db/phpdb` branch `2.0.x` with git history preserved.
 - Named adapter tests configure `ReadAdapter` and `WriteAdapter` through the abstract factory and
   assert separate adapters, separate platform instances, and capabilities matching each adapter's
   driver and `ServerVersion`.
+- ResultSet generator tests cover unbuffered single-pass iteration, buffered repeated passes, row
+  identity rules, field count, count, empty sources, and the exceptions for misused buffering.
+- Retained gateway tests cover TableGateway select/insert/update/delete, RowGateway save/delete,
+  FeatureSet hooks, RowGatewayFeature with `RowPrototypeResultSet`, EventFeature, MetadataFeature,
+  PrimaryReplicaFeature, and SequenceFeature without any platform-name lookup.
 - API tests assert `PlatformInterface` and platform classes expose no `getName()` method and no
   platform-name lookup exists.
 - Mago guard rules forbid `Expression`/`Literal`/`TrustedSql` construction outside the parser and
