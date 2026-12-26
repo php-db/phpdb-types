@@ -1,9 +1,13 @@
 # phpdb-parser
 
-Private planning repository for `php-db/phpdb-parser`, the SQL:2023 parser, AST and platform
-compilation layer for the php-db 2.x/3.x line.
+Private R&D repository for `php-db/phpdb-parser`, a viability prototype of the SQL:2023 parser,
+AST and platform compilation layer for php-db 2.0.
 
-**Status:** planning. No implementation code exists yet.
+**Status:** planning and R&D. No implementation code exists yet. This repository is a sandbox:
+design, names, and package layout may change freely until viability is proven. It is not
+published and offers no API stability. Once viable, the code migrates into `php-db/phpdb` on its
+2.0 branch (`2.0.x`) with git history preserved, and the required changes are made there. This
+repository is not the final home.
 
 ## Documents
 
@@ -15,8 +19,9 @@ compilation layer for the php-db 2.x/3.x line.
 
 - Package: `php-db/phpdb-parser`
 - Namespace: `PhpDb\Sql\`, the historical namespace migrated from phpdb core for 2.0
-- Target: phpdb 2.0 and the 3.0 line. There is no compatibility bridge; 0.6.x and 2.0 classes do
-  not coexist.
+- Target: phpdb 2.0 and the 3.0 line. R&D happens here; the viable result migrates to
+  `php-db/phpdb` branch `2.0.x`. There is no compatibility bridge; 0.6.x and 2.0 classes do not
+  coexist.
 - Input: standard SQL:2023 subset. Dialect SQL is output only and is not parsed back.
 - Output: `CompiledStatement` containing platform SQL text and bound parameters.
 - Platform strategy: `PhpDb\Sql\Platform\PlatformInterface`, implemented in each driver package

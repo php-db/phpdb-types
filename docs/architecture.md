@@ -1,15 +1,20 @@
 # phpdb-parser Architecture
 
-Status: Draft for discussion
+Status: Draft for discussion, R&D for phpdb 2.0
 Date: 2026-12-26
 Applies to: php-db 2.x and 3.x
 
 ## 1. Purpose and boundaries
 
+This repository is R&D for phpdb 2.0: a viability prototype where the design can change direction
+freely. Once the design is proven viable, the code migrates into `php-db/phpdb` on branch `2.0.x`
+with git history preserved and is adapted there. During R&D the working package name is
+`php-db/phpdb-parser`; the final package layout is settled at migration.
+
 `phpdb-parser` is the SQL layer for the php-db 2.x/3.x line. The 0.6.x builder, the old decorator
 platform, and `phpdb-sql92` are not carried forward. The former `PhpDb\Sql\*` classes (statements,
-expressions, predicates, arguments, DDL nodes) migrate from phpdb core into this package for 2.0
-and are redesigned here as the AST and builder model.
+expressions, predicates, arguments, DDL nodes) move out of phpdb core and are redesigned here as
+the AST and builder model.
 
 The package owns:
 
@@ -27,11 +32,11 @@ gateways. Those keep their historical names in the new core and consume `Compile
 
 The root namespace is `PhpDb\Sql\`.
 
-This package is the 2.0 home of the historical `PhpDb\Sql\*` classes. In the 2.0 line phpdb core
-drops its SQL layer and requires `php-db/phpdb-parser`; the classes migrate with their names and
-namespace intact. There is no compatibility bridge and no requirement to load 0.6.x SQL objects in
-the same process: a 2.0 install has one implementation of `PhpDb\Sql\*`, supplied by this package.
-The 0.6.x and 2.0 lines are not mixed.
+The `PhpDb\Sql\` namespace is carried into R&D so the migration into phpdb does not rename classes.
+In the 2.0 line phpdb drops its old SQL layer and the redesigned classes are the only
+implementation of `PhpDb\Sql\*`; the final file and package layout is decided at migration into
+the `2.0.x` branch. There is no compatibility bridge and no requirement to load 0.6.x SQL objects
+in the same process. The 0.6.x and 2.0 lines are not mixed.
 
 Historical names are retained at the root.
 
@@ -238,9 +243,9 @@ Deferred beyond version 1: `MERGE`, SQL/JSON functions and SQL:2023 JSON extensi
 ## 8. Migration from 0.6.x to 2.0
 
 There is no compatibility bridge. The 2.0 line moves the `PhpDb\Sql\*` classes out of phpdb core
-and into phpdb-parser, replacing their implementations with the AST and builder model in this
-document. A 2.0 application requires phpdb-parser and upgrades its calls; there is no shim that
-accepts 0.6.x objects.
+and replaces their implementations with the AST and builder model in this document. A 2.0
+application upgrades its calls; there is no shim that accepts 0.6.x objects. The proven R&D code
+migrates into `php-db/phpdb` branch `2.0.x` with git history preserved.
 
 | 0.6.x class or call | 2.0 home and behavior |
 |---|---|

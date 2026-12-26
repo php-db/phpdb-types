@@ -1,5 +1,5 @@
 ---
-goal: Deliver version 1 of php-db/phpdb-parser, the greenfield SQL:2023 parser, AST, and platform compilation layer for the php-db 2.x/3.x line
+goal: Prove the phpdb-parser design viable as R&D in this repository, then migrate the proven SQL:2023 parser, AST, and platform compilation layer into php-db/phpdb branch 2.0.x with history preserved
 version: 1.0
 date_created: 2026-12-26
 last_updated: 2026-12-26
@@ -12,20 +12,25 @@ tags: [architecture, feature, parser, sql, security]
 
 ![Status: Planned](https://img.shields.io/badge/status-Planned-blue)
 
-This plan delivers version 1 of `php-db/phpdb-parser`, the SQL layer for the php-db 2.x/3.x line.
-It is the 2.0 home of the historical `PhpDb\Sql\*` classes: they migrate from phpdb core into this
-package and are redesigned as the AST and builder model. The 0.6.x builder, the old decorator
-platform, and `phpdb-sql92` are not carried forward. There is no compatibility bridge. It owns the
-lexer, parser, AST, builder API, platform compilation contract, standard SQL:2023 renderer, and
-capability model. Dialect packages supply the per-driver platform strategy.
+This plan is R&D for phpdb 2.0 in the private `php-db/phpdb-parser` repository. The repository is a
+viability sandbox: design, names, and package layout may change direction freely, and nothing is
+published or promised as stable API. The goal is to prove the greenfield SQL layer viable: lexer,
+parser, AST, builder API, platform compilation contract, standard SQL:2023 renderer, and
+capability model. The former `PhpDb\Sql\*` classes are redesigned here as the AST and builder
+model. The 0.6.x builder, the old decorator platform, and `phpdb-sql92` are not carried forward.
+There is no compatibility bridge. Dialect packages supply the per-driver platform strategy.
+
+When viability is proven, Phase 8 creates branch `2.0.x` in `php-db/phpdb` and migrates the code
+and its git history there. Final paths, composer and autoload layout, core integration, and driver
+changes are made in that branch, preserving the history of both repositories.
 
 The governing design is in [docs/architecture.md](../docs/architecture.md). Every task below maps
 to that document.
 
 ## 1. Requirements & Constraints
 
-- **REQ-001**: The package is `php-db/phpdb-parser`, PSR-4 root namespace `PhpDb\Sql\`, requiring
-  PHP `~8.3.0 || ~8.4.0 || ~8.5.0`.
+- **REQ-001**: The working R&D package is `php-db/phpdb-parser`, PSR-4 root namespace `PhpDb\Sql\`,
+  requiring PHP `~8.3.0 || ~8.4.0 || ~8.5.0`. Final package layout is decided at migration.
 - **REQ-002**: The package owns the migrated `PhpDb\Sql\*` classes (`Select`, `Insert`, `Update`,
   `Delete`, `Combine`, `Expression`, `Literal`, `TableIdentifier`, `Argument\*`, `Predicate\*`,
   `Ddl\*`), `Lexer`, `StatementParser`, `ExpressionParser`, the fluent AST builder API,
@@ -38,9 +43,9 @@ to that document.
 - **REQ-005**: Driver packages `phpdb-mysql`, `phpdb-pgsql`, and `phpdb-sqlite` each supply
   `PhpDb\<Driver>\Sql\Platform`, capabilities, rewriters, a container factory, and a `ConfigProvider`
   alias for `PhpDb\Sql\Platform\PlatformInterface::class`.
-- **REQ-006**: The package has no runtime dependency on `php-db/phpdb` or on any driver package.
-  In the 2.0 line phpdb core requires `php-db/phpdb-parser`; the dependency direction is core to
-  parser.
+- **REQ-006**: During R&D the package has no runtime dependency on `php-db/phpdb` or on any driver
+  package. It is a standalone viability prototype; final package layout and integration are
+  decided at migration into the phpdb `2.0.x` branch.
 - **REQ-007**: Historical PhpDb names are retained at the `PhpDb\Sql\` root: `Select`, `Insert`,
   `Update`, `Delete`, `Combine`, `TableIdentifier`, `Expression`, `Literal`, `Predicate\*`,
   `Argument\*`, `Ddl\*`, `PlatformInterface`, `AbstractPlatform`, `PlatformDecoratorInterface`.
@@ -50,7 +55,10 @@ to that document.
   `CREATE TABLE`, `ALTER TABLE`, `DROP TABLE` DDL.
 - **REQ-009**: There is no compatibility bridge and no shim accepting 0.6.x SQL objects. The 0.6.x
   and 2.0 lines are not mixed; a 2.0 install has one implementation of `PhpDb\Sql\*`, supplied by
-  this package.
+  the parser code eventually migrated into phpdb.
+- **REQ-010**: Once viability is proven, create branch `2.0.x` in `php-db/phpdb` and migrate the
+  parser code and its git history there. Final paths, composer and autoload layout, removal of the
+  old SQL classes, and integration changes are applied in that branch.
 - **SEC-001**: No public or protected method on parser or platform classes accepts a PHP value and
   returns SQL text. `quoteValue()` and `quoteTrustedValue()` have no counterpart in the new line.
 - **SEC-002**: Every runtime value is an `Argument\Value` node. The emitter writes a placeholder
@@ -75,6 +83,8 @@ to that document.
 - **CON-003**: Do not use SQL:2023 features as the conformance baseline. The lowest common
   denominator is SQL-92 core; later features are capability-tagged and optional.
 - **CON-004**: No code generation for the parser and no runtime dependency outside PHP core.
+- **CON-005**: This repository is an R&D sandbox. Breaking changes, renames, and direction changes
+  are allowed without BC notice, and nothing is published to Packagist from here.
 - **GUD-001**: Use `match` for discrete node and keyword dispatch instead of chained `if` blocks.
 - **GUD-002**: Use named parameters for methods with more than one argument, and named constructors
   for exceptions (`forUnsupportedFeature`, `forInvalidPlacement`, and similar).
@@ -170,8 +180,8 @@ to that document.
 
 ### Implementation Phase 7
 
-- GOAL-007: Prove the security invariant across the full surface and prepare the first tagged
-  release.
+- GOAL-007: Prove the security invariant across the full surface and record the R&D viability
+  verdict.
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
@@ -179,7 +189,20 @@ to that document.
 | TASK-034 | Create `test/security/IdentifierQuotingTest.php` feeding adversarial identifier names to each platform and asserting quote-character doubling and no structural change. Create `test/security/PlaceholderInvariantTest.php` asserting every emitted placeholder has exactly one parameter and no compiled statement exposes a value-rendering API. | | |
 | TASK-035 | Add Mago guard rules: forbid `Expression`, `Literal`, and `TrustedSql` construction outside the allowlisted files; forbid `string` interpolation or concatenation in constructors of SQL-bearing nodes and in `AbstractPlatform` protected `process*` methods. Verify `mago guard` fails on a fixture that violates each rule. | | |
 | TASK-036 | Run full verification: `composer check` on PHP 8.3, 8.4, and 8.5; PHPUnit unit and security suites; Infection mutation run on `src/`; confirm no `quoteValue` or `quoteTrustedValue` exists in `src/`. | | |
-| TASK-037 | Finalize `README.md` and `docs/architecture.md` with install, parser, platform compilation, driver integration, and 0.6.x to 2.0 migration examples. Tag `0.1.0-alpha.1` on branch `0.1.x` in the private repository. | | |
+| TASK-037 | Finalize `README.md` and `docs/architecture.md` with parser, platform compilation, driver integration, and 0.6.x to 2.0 migration examples. Record the viability verdict in `docs/viability.md`, one pass or fail row per `REQ-`, `SEC-`, `CON-`, and `PAT-` identifier in this plan. Do not publish or tag from this R&D repository. | | |
+
+### Implementation Phase 8
+
+- GOAL-008: On a proven viability verdict, migrate the design into `php-db/phpdb` branch `2.0.x`
+  with history preserved and apply the required integration changes there.
+
+| Task | Description | Completed | Date |
+|------|-------------|-----------|------|
+| TASK-038 | Review `docs/viability.md` with the owner. Proceed only when every requirement row passes and the owner approves migration. Record the approval date in `docs/viability.md`. | | |
+| TASK-039 | Create branch `2.0.x` in `php-db/phpdb` from the `0.6.x` default branch. Record the base commit hash in `docs/viability.md`. | | |
+| TASK-040 | Import the `phpdb-parser` history into the `phpdb` `2.0.x` branch with a history-preserving method: a `git subtree` merge of the R&D repository or an equivalent merge commit that retains the R&D commit ancestry. Record the exact procedure and resulting merge commit hash in `docs/viability.md`. | | |
+| TASK-041 | In `phpdb` branch `2.0.x`, move the parser source to its final paths, update `composer.json` autoload and scripts, remove the old `PhpDb\Sql\*` classes and old platform decorators, update adapters and core execution to consume `CompiledStatement`, and update driver packages to register `PhpDb\Sql\Platform\PlatformInterface` implementations. | | |
+| TASK-042 | Run the full phpdb verification on branch `2.0.x`: `composer check`, unit and integration suites, driver platform tests. Confirm the R&D commit ancestry is visible in `git log 2.0.x` and mark the R&D phase complete in `docs/viability.md`. | | |
 
 ## 3. Alternatives
 
@@ -236,6 +259,7 @@ to that document.
   `phpdb-mysql/src/Container/SqlPlatformFactory.php`, and the matching files in `phpdb-pgsql` and
   `phpdb-sqlite`.
 - **FILE-010**: `test/unit/**`, `test/security/**`, and per-driver `test/unit/Sql/**`.
+- **FILE-011**: `docs/viability.md` (requirement verdict table and migration record).
 
 ## 6. Testing
 
@@ -255,6 +279,8 @@ to that document.
 - **TEST-011**: Mago guard fixture tests proving forbidden raw-node construction and SQL
   interpolation fail static analysis.
 - **TEST-012**: Infection mutation run and coverage check in continuous integration.
+- **TEST-013**: Migration handoff check: `git log 2.0.x` in phpdb shows the R&D commits, and the
+  full phpdb suite passes after the final path and integration changes.
 
 ## 7. Risks & Assumptions
 
@@ -272,12 +298,17 @@ to that document.
   new behavior, and TASK-037 documents migration examples.
 - **RISK-006**: A rewriter duplicates a node and changes parameter count. Mitigation: parameters
   are collected during emission and the emitter asserts placeholder count equals parameter count.
-- **ASSUMPTION-001**: The php-db 2.x core removes its `PhpDb\Sql\*` classes, requires
-  `php-db/phpdb-parser`, and its adapters execute only prepared statements built from
+- **RISK-007**: R&D code may not transplant cleanly into the phpdb repository. Mitigation: keep
+  the `PhpDb\Sql\` namespace and no dependency on old phpdb, list every final change in Phase 8,
+  and verify the migrated branch in TASK-042.
+- **ASSUMPTION-001**: The phpdb 2.0 branch removes its old `PhpDb\Sql\*` classes, incorporates
+  the migrated parser code, and its adapters execute only prepared statements built from
   `CompiledStatement`.
-- **ASSUMPTION-002**: Driver packages can depend on `php-db/phpdb-parser` and register their
-  platform through `ConfigProvider`.
+- **ASSUMPTION-002**: Driver packages can register their `PhpDb\<Driver>\Sql\Platform`
+  implementation through `ConfigProvider` against the migrated SQL layer.
 - **ASSUMPTION-003**: PHP 8.3 is the minimum supported version for the 2.x/3.x line.
+- **ASSUMPTION-004**: The `phpdb-parser` commit history can be imported into phpdb branch `2.0.x`
+  with git subtree or an equivalent history-preserving merge.
 
 ## 8. Related Specifications / Further Reading
 
