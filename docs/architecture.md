@@ -925,6 +925,9 @@ The former open gaps are settled as follows. The normative details are in the re
   The replacement must preserve the table identifier accessors used by `SchemaFactory` and
   consumers: `getTable()`, `getSchema()`, `getPrefix()`, `getSeparator()`,
   `getUnprefixedTable()`, `getTableAndSchema()`, and the `SEPARATOR` default.
+- The schema-aware type hint is `PhpDb\Sql\TableIdentifierInterface`; the prototype
+  `TableIdentifier` implements it. `PhpDb\Sql\ExpressionInterface`, extending `SqlInterface`,
+  marks value-producing expression nodes.
 - The 2.0 parser and core accept that schema-aware table identifier object as a table position.
   The final identifier class name is deferred to the 2.0 migration, but the contract seam is fixed
   now: `QueryBuilder`, the AST, and retained gateways type-hint the schema-aware table identifier
