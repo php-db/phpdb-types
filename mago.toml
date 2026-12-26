@@ -4,3 +4,6 @@ php-version = "8.3.0"
 [source]
 paths = ["src", "test"]
 includes = ["vendor"]
+
+[formatter]
+parentheses-around-new-in-member-access = true
