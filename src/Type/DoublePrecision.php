@@ -11,4 +11,4 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-final readonly class DoublePrecision implements TypeInterface {}
+readonly class DoublePrecision implements TypeInterface {}

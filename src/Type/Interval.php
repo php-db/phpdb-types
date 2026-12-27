@@ -13,7 +13,7 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-final readonly class Interval implements TypeInterface
+readonly class Interval implements TypeInterface
 {
     public function __construct(
         private IntervalQualifier $qualifier,

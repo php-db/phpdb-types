@@ -8,17 +8,17 @@ use PhpDb\Sql\Exception\InvalidArgumentException;
 use PhpDb\Sql\TypeInterface;
 
 /**
- * Fixed-length national character string: SQL `NATIONAL CHARACTER(n)` / `NCHAR(n)`.
+ * Fixed-length bit string: SQL `BIT[(n)]`, length in bits. The SQL-92 default length is 1.
  *
  * @api
  */
-final readonly class NationalCharacter implements TypeInterface
+readonly class Bit implements TypeInterface
 {
     public function __construct(
-        private int $length,
+        private int $length = 1,
     ) {
         if (1 > $length) {
-            throw InvalidArgumentException::forInvalidTypeLength('NATIONAL CHARACTER', $length);
+            throw InvalidArgumentException::forInvalidTypeLength('BIT', $length);
         }
     }
 

@@ -5,22 +5,17 @@ declare(strict_types=1);
 namespace PhpDbTest\Sql\Platform;
 
 use Override;
-use PhpDb\Sql\Platform\AbstractPlatform;
 use PhpDb\Sql\Platform\CapabilitiesInterface;
+use PhpDb\Sql\Platform\Platform;
 
 /**
  * Test fixture standing in for a driver platform with numbered placeholders such as PostgreSQL.
  */
-final class NumberedPlatform extends AbstractPlatform
+final class NumberedPlatform extends Platform
 {
-    public function __construct(
-        private readonly CapabilitiesInterface $capabilities,
-    ) {}
-
-    #[Override]
-    public function getCapabilities(): CapabilitiesInterface
+    public function __construct(CapabilitiesInterface $capabilities)
     {
-        return $this->capabilities;
+        parent::__construct($capabilities);
     }
 
     #[Override]

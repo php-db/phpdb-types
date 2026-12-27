@@ -11,4 +11,4 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-final readonly class Real implements TypeInterface {}
+readonly class Real implements TypeInterface {}

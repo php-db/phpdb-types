@@ -12,7 +12,7 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-final readonly class Floating implements TypeInterface
+readonly class Floating implements TypeInterface
 {
     public function __construct(
         private ?int $precision = null,

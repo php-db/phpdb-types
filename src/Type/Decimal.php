@@ -12,7 +12,7 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-final readonly class Decimal implements TypeInterface
+readonly class Decimal implements TypeInterface
 {
     public function __construct(
         private int $digits,

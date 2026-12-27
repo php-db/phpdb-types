@@ -17,17 +17,7 @@ use PhpDb\Sql\Expression;
 use PhpDb\Sql\ExpressionInterface;
 use PhpDb\Sql\FetchFirst;
 use PhpDb\Sql\Literal as RawLiteral;
-use PhpDb\Sql\Literal\BinaryLiteral;
-use PhpDb\Sql\Literal\BooleanLiteral;
-use PhpDb\Sql\Literal\DateLiteral;
-use PhpDb\Sql\Literal\IntervalLiteral;
-use PhpDb\Sql\Literal\NationalStringLiteral;
-use PhpDb\Sql\Literal\NullLiteral;
-use PhpDb\Sql\Literal\NumericLiteral;
-use PhpDb\Sql\Literal\StringLiteral;
-use PhpDb\Sql\Literal\TimeLiteral;
-use PhpDb\Sql\Literal\TimestampLiteral;
-use PhpDb\Sql\Literal\UnicodeStringLiteral;
+use PhpDb\Sql\Literal\TypedLiteral;
 use PhpDb\Sql\Offset;
 use PhpDb\Sql\Predicate\Between;
 use PhpDb\Sql\Predicate\Exists;
@@ -39,6 +29,7 @@ use PhpDb\Sql\Predicate\NotBetween;
 use PhpDb\Sql\Predicate\NotIn;
 use PhpDb\Sql\Predicate\NotLike;
 use PhpDb\Sql\Predicate\Operator;
+use PhpDb\Sql\Predicate\PredicateInterface;
 use PhpDb\Sql\Predicate\PredicateSet;
 use PhpDb\Sql\SelectInterface;
 use PhpDb\Sql\SqlInterface;
@@ -50,14 +41,12 @@ use function implode;
 use function is_int;
 use function is_string;
 use function preg_match;
-use function sprintf;
 use function str_replace;
 
 /**
- * Standard SQL renderer. SQL-92 core is the mandatory baseline; later-edition constructs are
- * emitted in standard form. Driver platforms subclass this class and override only token-level
- * differences: identifier quoting, placeholder format, operator spelling, and function or type
- * names.
+ * Structural SQL renderer. SQL-92 core is the mandatory baseline; later-edition constructs are
+ * emitted in standard form. It has no concrete `Type\*` knowledge and renders no type names or
+ * typed literals; those hooks are implemented by the concrete `Platform` and driver platforms.
  *
  * There is deliberately no value-quoting method. Runtime values are emitted as platform
  * placeholders and collected in the compile context. Protected process methods take concrete AST
@@ -77,6 +66,10 @@ abstract class AbstractPlatform implements PlatformInterface
 
         return new CompiledStatement($sql, $context->parameterContainer());
     }
+
+    abstract protected function processArgumentLiteral(ArgumentLiteralInterface $literal): string;
+
+    abstract protected function processTypedLiteral(TypedLiteral $literal): string;
 
     protected function createCompileContext(): CompileContextInterface
     {
@@ -100,56 +93,15 @@ abstract class AbstractPlatform implements PlatformInterface
      */
     protected function process(SqlInterface $node, CompileContextInterface $context): string
     {
-        return match (true) {
-            $node instanceof SelectInterface          => $this->processSelect($node, $context),
-            $node instanceof Identifier               => $this->quoteIdentifier($node),
-            $node instanceof QualifiedIdentifier      => $this->quoteIdentifierChain($node),
-            $node instanceof TableIdentifierInterface => $this->processTableIdentifier($node),
-            $node instanceof Wildcard                 => '*',
-            $node instanceof Value                    => $context->placeholderFor($node),
-            $node instanceof Placeholder              => $context->bindPlaceholder($node),
-            $node instanceof ArgumentLiteralInterface => $this->processArgumentLiteral($node),
-            $node instanceof Expression               => $node->getSql(),
-            $node instanceof RawLiteral               => $node->getSql(),
-            $node instanceof StringLiteral            => $this->processStringLiteral($node),
-            $node instanceof NationalStringLiteral    => $this->processNationalStringLiteral($node),
-            $node instanceof UnicodeStringLiteral     => $this->processUnicodeStringLiteral($node),
-            $node instanceof NumericLiteral           => $node->getDigits(),
-            $node instanceof BooleanLiteral           => $node->getValue() ? 'TRUE' : 'FALSE',
-            $node instanceof NullLiteral              => 'NULL',
-            $node instanceof DateLiteral              => $this->processTypedLiteral('DATE', $node->getValue()),
-            $node instanceof TimeLiteral              => $this->processTypedLiteral('TIME', $node->getValue()),
-            $node instanceof TimestampLiteral         => $this->processTypedLiteral('TIMESTAMP', $node->getValue()),
-            $node instanceof IntervalLiteral          => $this->processIntervalLiteral($node),
-            $node instanceof BinaryLiteral            => "X'{$node->getHexDigits()}'",
-            $node instanceof Operator                 => $this->processOperator($node, $context),
-            $node instanceof In                       => $this->processIn($node, $context),
-            $node instanceof NotIn                    => $this->processNotIn($node, $context),
-            $node instanceof Between                  => $this->processBetween($node, $context),
-            $node instanceof NotBetween               => $this->processNotBetween($node, $context),
-            $node instanceof Like                     => $this->processLike($node, $context),
-            $node instanceof NotLike                  => $this->processNotLike($node, $context),
-            $node instanceof IsNull                   => "{$this->process($node->getLeft(), $context)} IS NULL",
-            $node instanceof IsNotNull                => "{$this->process($node->getLeft(), $context)} IS NOT NULL",
-            $node instanceof Exists                   => $this->processExists($node, $context),
-            $node instanceof PredicateSet             => $this->processPredicateSet($node, $context),
-            $node instanceof FetchFirst               => $this->processFetchFirst($node),
-            $node instanceof Offset                   => $this->processOffset($node),
-            default => throw InvalidArgumentException::forUnsupportedNode($node::class),
-        };
-    }
+        if ($node instanceof SelectInterface) {
+            return $this->processSelect($node, $context);
+        }
 
-    protected function processArgumentLiteral(ArgumentLiteralInterface $literal): string
-    {
-        $value = $literal->getValue();
+        if ($node instanceof PredicateInterface) {
+            return $this->processPredicate($node, $context);
+        }
 
-        return match (true) {
-            null === $value   => 'NULL',
-            is_string($value) => $value,
-            true === $value   => 'TRUE',
-            false === $value  => 'FALSE',
-            default           => (string) $value,
-        };
+        return $this->processExpressionNode($node, $context);
     }
 
     protected function processBetween(Between $predicate, CompileContextInterface $context): string
@@ -160,9 +112,39 @@ abstract class AbstractPlatform implements PlatformInterface
  )} AND {$this->process($predicate->getHigh(), $context)}";
     }
 
+    protected function processComparisonPredicate(
+        PredicateInterface $predicate,
+        CompileContextInterface $context,
+    ): string {
+        return match (true) {
+            $predicate instanceof Operator   => $this->processOperator($predicate, $context),
+            $predicate instanceof In         => $this->processIn($predicate, $context),
+            $predicate instanceof NotIn      => $this->processNotIn($predicate, $context),
+            $predicate instanceof Between    => $this->processBetween($predicate, $context),
+            $predicate instanceof NotBetween => $this->processNotBetween($predicate, $context),
+            $predicate instanceof Like       => $this->processLike($predicate, $context),
+            $predicate instanceof NotLike    => $this->processNotLike($predicate, $context),
+            default                          => throw InvalidArgumentException::forUnsupportedNode($predicate::class),
+        };
+    }
+
     protected function processExists(Exists $predicate, CompileContextInterface $context): string
     {
         return "EXISTS ({$this->process($predicate->getSubquery(), $context)})";
+    }
+
+    protected function processExpressionNode(SqlInterface $node, CompileContextInterface $context): string
+    {
+        return match (true) {
+            $node instanceof Identifier               => $this->quoteIdentifier($node),
+            $node instanceof QualifiedIdentifier      => $this->quoteIdentifierChain($node),
+            $node instanceof TableIdentifierInterface => $this->processTableIdentifier($node),
+            $node instanceof Wildcard                 => '*',
+            $node instanceof Value                    => $context->placeholderFor($node),
+            $node instanceof Placeholder              => $context->bindPlaceholder($node),
+            $node instanceof ArgumentLiteralInterface => $this->processArgumentLiteral($node),
+            default                                   => $this->processSqlTextOrClause($node),
+        };
     }
 
     protected function processFetchFirst(FetchFirst $fetchFirst): string
@@ -178,14 +160,6 @@ abstract class AbstractPlatform implements PlatformInterface
      $predicate->getValues(),
      $context,
  )})";
-    }
-
-    protected function processIntervalLiteral(IntervalLiteral $literal): string
-    {
-        $sql       = "{$this->processTypedLiteral('INTERVAL', $literal->getValue())} {$literal->getQualifier()}";
-        $precision = $literal->getPrecision();
-
-        return null === $precision ? $sql : sprintf('%s(%d)', $sql, $precision);
     }
 
     protected function processLike(Like $predicate, CompileContextInterface $context): string
@@ -230,11 +204,6 @@ abstract class AbstractPlatform implements PlatformInterface
         }
 
         return implode(', ', $parts);
-    }
-
-    protected function processNationalStringLiteral(NationalStringLiteral $literal): string
-    {
-        return "N{$this->quoteStringValue($literal->getValue())}";
     }
 
     protected function processNotBetween(NotBetween $predicate, CompileContextInterface $context): string
@@ -301,6 +270,17 @@ abstract class AbstractPlatform implements PlatformInterface
         return implode(', ', $parts);
     }
 
+    protected function processPredicate(PredicateInterface $predicate, CompileContextInterface $context): string
+    {
+        return match (true) {
+            $predicate instanceof IsNull       => "{$this->process($predicate->getLeft(), $context)} IS NULL",
+            $predicate instanceof IsNotNull    => "{$this->process($predicate->getLeft(), $context)} IS NOT NULL",
+            $predicate instanceof Exists       => $this->processExists($predicate, $context),
+            $predicate instanceof PredicateSet => $this->processPredicateSet($predicate, $context),
+            default                            => $this->processComparisonPredicate($predicate, $context),
+        };
+    }
+
     protected function processPredicateSet(PredicateSet $set, CompileContextInterface $context): string
     {
         $parts = [];
@@ -356,9 +336,16 @@ abstract class AbstractPlatform implements PlatformInterface
         return $sql;
     }
 
-    protected function processStringLiteral(StringLiteral $literal): string
+    protected function processSqlTextOrClause(SqlInterface $node): string
     {
-        return $this->quoteStringValue($literal->getValue());
+        return match (true) {
+            $node instanceof Expression   => $node->getSql(),
+            $node instanceof RawLiteral   => $node->getSql(),
+            $node instanceof TypedLiteral => $this->processTypedLiteral($node),
+            $node instanceof FetchFirst   => $this->processFetchFirst($node),
+            $node instanceof Offset       => $this->processOffset($node),
+            default                       => throw InvalidArgumentException::forUnsupportedNode($node::class),
+        };
     }
 
     protected function processTableIdentifier(TableIdentifierInterface $identifier): string
@@ -371,16 +358,6 @@ abstract class AbstractPlatform implements PlatformInterface
         }
 
         return "{$this->quoteIdentifierName($schema)}.{$table}";
-    }
-
-    protected function processTypedLiteral(string $keyword, string $value): string
-    {
-        return "{$keyword} {$this->quoteStringValue($value)}";
-    }
-
-    protected function processUnicodeStringLiteral(UnicodeStringLiteral $literal): string
-    {
-        return "U&{$this->quoteStringValue($literal->getValue())}";
     }
 
     protected function quoteIdentifier(Identifier $identifier): string

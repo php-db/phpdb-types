@@ -9,17 +9,7 @@ use PhpDb\Sql\Argument\Literal as ArgumentLiteral;
 use PhpDb\Sql\Argument\QualifiedIdentifier;
 use PhpDb\Sql\Argument\Value;
 use PhpDb\Sql\Exception\InvalidArgumentException;
-use PhpDb\Sql\Literal\BinaryLiteral;
-use PhpDb\Sql\Literal\BooleanLiteral;
-use PhpDb\Sql\Literal\DateLiteral;
-use PhpDb\Sql\Literal\IntervalLiteral;
-use PhpDb\Sql\Literal\NationalStringLiteral;
-use PhpDb\Sql\Literal\NullLiteral;
-use PhpDb\Sql\Literal\NumericLiteral;
-use PhpDb\Sql\Literal\StringLiteral;
-use PhpDb\Sql\Literal\TimeLiteral;
-use PhpDb\Sql\Literal\TimestampLiteral;
-use PhpDb\Sql\Literal\UnicodeStringLiteral;
+use PhpDb\Sql\Literal\TypedLiteral;
 use PhpDb\Sql\Platform\AbstractPlatform;
 use PhpDb\Sql\Platform\Capabilities;
 use PhpDb\Sql\Platform\Platform;
@@ -38,12 +28,29 @@ use PhpDb\Sql\Predicate\PredicateSet;
 use PhpDb\Sql\Select;
 use PhpDb\Sql\TableIdentifier;
 use PhpDb\Sql\TrustedSql;
+use PhpDb\Sql\Type\Bit;
+use PhpDb\Sql\Type\BitVarying;
+use PhpDb\Sql\Type\Character;
+use PhpDb\Sql\Type\Date;
+use PhpDb\Sql\Type\Decimal;
+use PhpDb\Sql\Type\DoublePrecision;
+use PhpDb\Sql\Type\Floating;
+use PhpDb\Sql\Type\Integer;
+use PhpDb\Sql\Type\Interval;
+use PhpDb\Sql\Type\IntervalQualifier;
+use PhpDb\Sql\Type\Numeric;
+use PhpDb\Sql\Type\Real;
+use PhpDb\Sql\Type\SmallInteger;
+use PhpDb\Sql\Type\Time;
+use PhpDb\Sql\Type\Timestamp;
+use PhpDb\Sql\Type\Varchar;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use SortDirection;
 
 use function array_map;
+use function sprintf;
 
 #[CoversClass(AbstractPlatform::class)]
 #[CoversClass(Platform::class)]
@@ -137,6 +144,24 @@ final class PlatformTest extends TestCase
     }
 
     #[Test]
+    public function itRejectsALiteralTypeThatCannotBeRendered(): void
+    {
+        $type = new UnsupportedType();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(sprintf(
+            'Type "%s" cannot be rendered as a typed literal.',
+            $type::class,
+        ));
+
+        $this->platform()->compile(
+            Select::create()
+                ->columns([TypedLiteral::fromSql($type, 'value')])
+                ->from('t'),
+        );
+    }
+
+    #[Test]
     public function itRejectsNonIntegerLiteralLimits(): void
     {
         $this->expectException(InvalidArgumentException::class);
@@ -206,34 +231,69 @@ final class PlatformTest extends TestCase
         $compiled = $this->platform()->compile(
             Select::create()
                 ->columns([
-                    StringLiteral::fromSql("O'Brien"),
-                    NationalStringLiteral::fromSql("O'Brien"),
-                    UnicodeStringLiteral::fromSql("O'Brien"),
-                    NumericLiteral::fromSql('12.50'),
-                    BooleanLiteral::fromSql(true),
-                    BooleanLiteral::fromSql(false),
-                    NullLiteral::fromSql(),
-                    DateLiteral::fromSql('2026-12-26'),
-                    TimeLiteral::fromSql('12:30:00'),
-                    TimestampLiteral::fromSql('2026-12-26 12:30:00'),
-                    IntervalLiteral::fromSql(
-                        value: '1-2',
-                        qualifier: 'YEAR TO MONTH',
+                    TypedLiteral::fromSql(new Character(4), 'ABCD'),
+                    TypedLiteral::fromSql(
+                        new Varchar(
+                            length: 7,
+                        ),
+                        "O'Brien",
                     ),
-                    IntervalLiteral::fromSql(
-                        value: '90',
-                        qualifier: 'DAY',
-                        precision: 3,
+                    TypedLiteral::fromSql(new Bit(4), 'A'),
+                    TypedLiteral::fromSql(
+                        new BitVarying(
+                            length: 16,
+                        ),
+                        '1A2F',
                     ),
-                    BinaryLiteral::fromSql('1A2F'),
+                    TypedLiteral::fromSql(new Numeric(5, 2), '12.50'),
+                    TypedLiteral::fromSql(new Decimal(
+                        digits: 5,
+                        scale: 2,
+                    ), '12.50'),
+                    TypedLiteral::fromSql(new Integer(), '42'),
+                    TypedLiteral::fromSql(new SmallInteger(), '7'),
+                    TypedLiteral::fromSql(new Floating(), '1e3'),
+                    TypedLiteral::fromSql(new Real(), '1.5'),
+                    TypedLiteral::fromSql(new DoublePrecision(), '2.5'),
+                    TypedLiteral::fromSql(null, null),
+                    TypedLiteral::fromSql(new Date(), '2026-12-26'),
+                    TypedLiteral::fromSql(new Time(), '12:30:00'),
+                    TypedLiteral::fromSql(new Time(3, true), '12:30:00.123+00:00'),
+                    TypedLiteral::fromSql(new Timestamp(), '2026-12-26 12:30:00'),
+                    TypedLiteral::fromSql(new Timestamp(6, true), '2026-12-26 12:30:00+00:00'),
+                    TypedLiteral::fromSql(
+                        new Interval(
+                            qualifier: IntervalQualifier::YearToMonth,
+                        ),
+                        '1-2',
+                    ),
+                    TypedLiteral::fromSql(
+                        new Interval(
+                            qualifier: IntervalQualifier::Day,
+                            leadingPrecision: 3,
+                        ),
+                        '90',
+                    ),
+                    TypedLiteral::fromSql(
+                        new Interval(
+                            qualifier: IntervalQualifier::DayToSecond,
+                            leadingPrecision: 2,
+                            fractionalPrecision: 6,
+                        ),
+                        '1 02:03:04.5',
+                    ),
                 ])
                 ->from('t'),
         );
 
         static::assertSame(
-            'SELECT \'O\'\'Brien\', N\'O\'\'Brien\', U&\'O\'\'Brien\', 12.50, TRUE, FALSE, NULL, '
-                . 'DATE \'2026-12-26\', TIME \'12:30:00\', TIMESTAMP \'2026-12-26 12:30:00\', '
-                . 'INTERVAL \'1-2\' YEAR TO MONTH, INTERVAL \'90\' DAY(3), X\'1A2F\' FROM "t"',
+            'SELECT \'ABCD\', \'O\'\'Brien\', X\'A\', X\'1A2F\', 12.50, 12.50, 42, 7, 1e3, '
+                . '1.5, 2.5, NULL, DATE \'2026-12-26\', TIME \'12:30:00\', '
+                . 'TIME WITH TIME ZONE \'12:30:00.123+00:00\', '
+                . 'TIMESTAMP \'2026-12-26 12:30:00\', '
+                . 'TIMESTAMP WITH TIME ZONE \'2026-12-26 12:30:00+00:00\', '
+                . 'INTERVAL \'1-2\' YEAR TO MONTH, INTERVAL \'90\' DAY(3), '
+                . 'INTERVAL \'1 02:03:04.5\' DAY(2) TO SECOND(6) FROM "t"',
             $compiled->getSql(),
         );
     }

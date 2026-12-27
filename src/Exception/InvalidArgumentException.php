@@ -56,15 +56,14 @@ final class InvalidArgumentException extends BaseInvalidArgumentException implem
         return new self(sprintf('Binding "%s" does not match any placeholder.', $binding));
     }
 
-    public static function forInvalidBinaryLiteral(string $value): InvalidArgumentExceptionInterface
-    {
-        return new self(sprintf('Binary literal value "%s" must be an even-length run of hexadecimal digits.', $value));
-    }
-
-    public static function forInvalidDecimalScale(int $digits, int $scale): InvalidArgumentExceptionInterface
-    {
+    public static function forInvalidDecimalScale(
+        int $digits,
+        int $scale,
+        string $type = 'DECIMAL',
+    ): InvalidArgumentExceptionInterface {
         return new self(sprintf(
-            'DECIMAL scale must be between 0 and the digits precision (%d); %d given.',
+            '%s scale must be between 0 and the digits precision (%d); %d given.',
+            $type,
             $digits,
             $scale,
         ));
@@ -93,29 +92,24 @@ final class InvalidArgumentException extends BaseInvalidArgumentException implem
         ));
     }
 
-    public static function forInvalidIntervalPrecision(int $precision): InvalidArgumentExceptionInterface
-    {
-        return new self(sprintf('Interval precision must not be negative; %d given.', $precision));
-    }
-
-    public static function forInvalidIntervalQualifier(string $qualifier): InvalidArgumentExceptionInterface
-    {
-        return new self(sprintf('Interval qualifier "%s" is not a valid SQL interval qualifier.', $qualifier));
-    }
-
     public static function forInvalidLimitValue(): InvalidArgumentExceptionInterface
     {
         return new self('A limit or offset literal must be a non-negative integer value.');
     }
 
+    public static function forInvalidLiteralType(string $typeClass): InvalidArgumentExceptionInterface
+    {
+        return new self(sprintf('Type "%s" cannot be rendered as a typed literal.', $typeClass));
+    }
+
+    public static function forInvalidLiteralValue(string $expected, string $given): InvalidArgumentExceptionInterface
+    {
+        return new self(sprintf('Literal value must be %s; %s given.', $expected, $given));
+    }
+
     public static function forInvalidMaxParameters(int $maxParameters): InvalidArgumentExceptionInterface
     {
         return new self(sprintf('Maximum parameter count must be positive; %d given.', $maxParameters));
-    }
-
-    public static function forInvalidNumericLiteral(string $value): InvalidArgumentExceptionInterface
-    {
-        return new self(sprintf('Numeric literal value "%s" is not a valid SQL numeric literal.', $value));
     }
 
     public static function forInvalidOperator(string $operator): InvalidArgumentExceptionInterface
@@ -173,14 +167,6 @@ final class InvalidArgumentException extends BaseInvalidArgumentException implem
             $startColumn,
             $endLine,
             $endColumn,
-        ));
-    }
-
-    public static function forInvalidTypeClass(string $type): InvalidArgumentExceptionInterface
-    {
-        return new self(sprintf(
-            'Type hint "%s" must be a class-string implementing PhpDb\\Sql\\TypeInterface.',
-            $type,
         ));
     }
 

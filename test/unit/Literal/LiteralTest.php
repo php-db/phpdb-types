@@ -5,127 +5,103 @@ declare(strict_types=1);
 namespace PhpDbTest\Sql\Literal;
 
 use PhpDb\Sql\Exception\InvalidArgumentException;
-use PhpDb\Sql\Literal\BinaryLiteral;
-use PhpDb\Sql\Literal\BooleanLiteral;
-use PhpDb\Sql\Literal\DateLiteral;
-use PhpDb\Sql\Literal\IntervalLiteral;
-use PhpDb\Sql\Literal\NationalStringLiteral;
-use PhpDb\Sql\Literal\NullLiteral;
-use PhpDb\Sql\Literal\NumericLiteral;
-use PhpDb\Sql\Literal\StringLiteral;
-use PhpDb\Sql\Literal\TimeLiteral;
-use PhpDb\Sql\Literal\TimestampLiteral;
-use PhpDb\Sql\Literal\UnicodeStringLiteral;
+use PhpDb\Sql\Literal\LiteralInterface;
+use PhpDb\Sql\Literal\TypedLiteral;
+use PhpDb\Sql\Type\Date;
+use PhpDb\Sql\Type\Decimal;
+use PhpDb\Sql\Type\Varchar;
+use PhpDb\Sql\TypeInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 
-#[CoversClass(BinaryLiteral::class)]
-#[CoversClass(BooleanLiteral::class)]
-#[CoversClass(DateLiteral::class)]
-#[CoversClass(IntervalLiteral::class)]
-#[CoversClass(NationalStringLiteral::class)]
-#[CoversClass(NullLiteral::class)]
-#[CoversClass(NumericLiteral::class)]
-#[CoversClass(StringLiteral::class)]
-#[CoversClass(TimeLiteral::class)]
-#[CoversClass(TimestampLiteral::class)]
-#[CoversClass(UnicodeStringLiteral::class)]
+#[CoversClass(TypedLiteral::class)]
 final class LiteralTest extends TestCase
 {
     /**
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{?TypeInterface, string|bool|null, string}>
      */
-    public static function invalidLiteralFactories(): iterable
+    public static function mismatchedValues(): iterable
     {
-        yield 'numeric' => ['numeric'];
-        yield 'binary' => ['binary'];
-        yield 'interval' => ['interval'];
-        yield 'interval precision' => ['interval-precision'];
-    }
-
-    #[Test]
-    public function itCarriesIntervalValueQualifierAndPrecision(): void
-    {
-        $literal = IntervalLiteral::fromSql(
-            value: '1-2',
-            qualifier: 'YEAR TO MONTH',
-            precision: null,
-        );
-
-        static::assertSame('1-2', $literal->getValue());
-        static::assertSame('YEAR TO MONTH', $literal->getQualifier());
-        static::assertNull($literal->getPrecision());
-        static::assertSame(
-            3,
-            IntervalLiteral::fromSql(
-                value: '90',
-                qualifier: 'DAY',
-                precision: 3,
-            )->getPrecision(),
-        );
-    }
-
-    #[Test]
-    public function itCarriesTheDecodedContentForEveryLiteralKind(): void
-    {
-        static::assertSame("O'Brien", StringLiteral::fromSql("O'Brien")->getValue());
-        static::assertSame("O'Brien", NationalStringLiteral::fromSql("O'Brien")->getValue());
-        static::assertSame("O'Brien", UnicodeStringLiteral::fromSql("O'Brien")->getValue());
-        static::assertSame('12.50', NumericLiteral::fromSql('12.50')->getDigits());
-        static::assertTrue(BooleanLiteral::fromSql(true)->getValue());
-        static::assertInstanceOf(NullLiteral::class, NullLiteral::fromSql());
-        static::assertSame('2026-12-26', DateLiteral::fromSql('2026-12-26')->getValue());
-        static::assertSame('12:30:00', TimeLiteral::fromSql('12:30:00')->getValue());
-        static::assertSame('2026-12-26 12:30:00', TimestampLiteral::fromSql('2026-12-26 12:30:00')->getValue());
-        static::assertSame('1A2F', BinaryLiteral::fromSql('1A2F')->getHexDigits());
-    }
-
-    #[Test]
-    public function itKeepsEveryLiteralConstructorNonPublic(): void
-    {
-        $classes = [
-            BinaryLiteral::class,
-            BooleanLiteral::class,
-            DateLiteral::class,
-            IntervalLiteral::class,
-            NationalStringLiteral::class,
-            NullLiteral::class,
-            NumericLiteral::class,
-            StringLiteral::class,
-            TimeLiteral::class,
-            TimestampLiteral::class,
-            UnicodeStringLiteral::class,
+        yield 'untyped null given a string' => [
+            null,
+            'x',
+            'Literal value must be null; string given.',
         ];
-
-        foreach ($classes as $class) {
-            static::assertTrue(
-                (new ReflectionMethod($class, '__construct'))->isPrivate(),
-                "{$class} constructor must be private",
-            );
-        }
+        yield 'string type given a bool' => [
+            new Varchar(
+                length: 1,
+            ),
+            true,
+            'Literal value must be a string; bool given.',
+        ];
+        yield 'date type given a bool' => [
+            new Date(),
+            false,
+            'Literal value must be a string; bool given.',
+        ];
     }
 
     #[Test]
-    #[DataProvider('invalidLiteralFactories')]
-    public function itRejectsTextOutsideItsClosedGrammar(string $factory): void
+    public function itKeepsTheConstructorNonPublic(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        static::assertTrue((new ReflectionMethod(TypedLiteral::class, '__construct'))->isPrivate());
+    }
 
-        match ($factory) {
-            'numeric'            => NumericLiteral::fromSql('1; DROP TABLE users'),
-            'binary'             => BinaryLiteral::fromSql("1A'"),
-            'interval'           => IntervalLiteral::fromSql(
-                value: '1',
-                qualifier: 'DAY; DROP TABLE users',
-            ),
-            'interval-precision' => IntervalLiteral::fromSql(
-                value: '1',
-                qualifier: 'DAY',
-                precision: -1,
-            ),
-        };
+    #[Test]
+    public function itPairsATypeDescriptorWithItsDecodedPayload(): void
+    {
+        $type = new Varchar(
+            length: 7,
+        );
+        $value = "O'Brien";
+
+        $literal = TypedLiteral::fromSql(
+            type: $type,
+            value: $value,
+        );
+
+        static::assertInstanceOf(LiteralInterface::class, $literal);
+        static::assertSame($type, $literal->getType());
+        static::assertSame($value, $literal->getValue());
+    }
+
+    #[Test]
+    #[DataProvider('mismatchedValues')]
+    public function itRejectsAPayloadThatDoesNotMatchItsType(
+        ?TypeInterface $type,
+        string|bool|null $value,
+        string $message,
+    ): void {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        TypedLiteral::fromSql($type, $value);
+    }
+
+    #[Test]
+    public function itRepresentsUntypedNullLiterals(): void
+    {
+        $null = TypedLiteral::fromSql(null, null);
+
+        static::assertNull($null->getType());
+        static::assertNull($null->getValue());
+    }
+
+    #[Test]
+    public function itRetainsNumericSpellingAndDecimalTypeAttributes(): void
+    {
+        $literal = TypedLiteral::fromSql(new Decimal(
+            digits: 5,
+            scale: 2,
+        ), '12.50');
+        $type = $literal->getType();
+
+        static::assertInstanceOf(Decimal::class, $type);
+        static::assertSame('12.50', $literal->getValue());
+        static::assertSame(5, $type->getDigits());
+        static::assertSame(2, $type->getScale());
     }
 }

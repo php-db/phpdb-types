@@ -8,14 +8,16 @@ use PhpDb\Sql\Exception\InvalidArgumentException;
 use PhpDb\Sql\TypeInterface;
 
 /**
- * Timestamp without time zone: SQL `TIMESTAMP[(p)]`, with optional fractional seconds precision.
+ * Timestamp: SQL `TIMESTAMP[(p)] [WITH TIME ZONE]`, with optional fractional seconds precision
+ * and time zone attribute.
  *
  * @api
  */
-final readonly class Timestamp implements TypeInterface
+readonly class Timestamp implements TypeInterface
 {
     public function __construct(
         private ?int $precision = null,
+        private bool $withTimeZone = false,
     ) {
         if (null !== $precision && 0 > $precision) {
             throw InvalidArgumentException::forNegativeTypePrecision('TIMESTAMP', $precision);
@@ -25,5 +27,10 @@ final readonly class Timestamp implements TypeInterface
     public function getPrecision(): ?int
     {
         return $this->precision;
+    }
+
+    public function withTimeZone(): bool
+    {
+        return $this->withTimeZone;
     }
 }
