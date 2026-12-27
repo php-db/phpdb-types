@@ -294,7 +294,7 @@ below maps to those documents.
 - **GUD-003**: Keep domain naming aligned with the historical PhpDb vocabulary wherever a
   historical class exists.
 - **GUD-004**: Put class and interface types first in union type declarations, followed by
-  builtin types (`LiteralInterface|int`, not `int|LiteralInterface`).
+  builtin types; for example `LiteralInterface|int`, never the reverse.
 - **PAT-001**: Strategy pattern for `PlatformInterface`, one implementation per driver package,
   selected per adapter and never by a platform name string.
 - **PAT-002**: True decorator pattern for `PlatformDecoratorInterface` implementations; a decorator
