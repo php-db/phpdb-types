@@ -18,8 +18,12 @@ final class ParameterContainerTest extends TestCase
     #[Test]
     public function itKeepsValuesInPlaceholderOrder(): void
     {
-        $first     = new Value('first');
-        $second    = new Value('second');
+        $first = new Value(
+            value: 'first',
+        );
+        $second = new Value(
+            value: 'second',
+        );
         $container = new ParameterContainer($first, $second);
 
         static::assertCount(2, $container);

@@ -21,7 +21,9 @@ final readonly class Offset implements SqlInterface
         private int|LiteralInterface $count,
     ) {
         if (is_int($count) && $count < 0) {
-            throw InvalidArgumentException::forNegativeOffset($count);
+            throw InvalidArgumentException::forNegativeOffset(
+                offset: $count,
+            );
         }
     }
 

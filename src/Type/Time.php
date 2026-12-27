@@ -18,7 +18,10 @@ class Time implements TypeInterface
     public protected(set) ?int $precision {
         set(?int $precision) {
             if (null !== $precision && 0 > $precision) {
-                throw InvalidArgumentException::forNegativeTypePrecision('TIME', $precision);
+                throw InvalidArgumentException::forNegativeTypePrecision(
+                    type: 'TIME',
+                    precision: $precision,
+                );
             }
 
             $this->precision = $precision;

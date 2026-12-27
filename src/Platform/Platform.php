@@ -65,7 +65,11 @@ class Platform extends AbstractPlatform
 
     protected function processIntervalLiteral(Interval $type, string $value): string
     {
-        return "INTERVAL {$this->quoteStringValue($value)} {$this->renderIntervalQualifier($type)}";
+        return "INTERVAL {$this->quoteStringValue(
+            value: $value,
+        )} {$this->renderIntervalQualifier(
+     type: $type,
+ )}";
     }
 
     #[Override]
@@ -79,11 +83,16 @@ class Platform extends AbstractPlatform
         }
 
         if (! is_string($value)) {
-            throw InvalidArgumentException::forInvalidLiteralValue('a string', get_debug_type($value));
+            throw InvalidArgumentException::forInvalidLiteralValue(
+                expected: 'a string',
+                given: get_debug_type($value),
+            );
         }
 
         return match (true) {
-            $type instanceof Character, $type instanceof Varchar => $this->quoteStringValue($value),
+            $type instanceof Character, $type instanceof Varchar => $this->quoteStringValue(
+                value: $value,
+            ),
             $type instanceof Bit, $type instanceof BitVarying    => "X'{$value}'",
             $type instanceof Numeric,
             $type instanceof Decimal,
@@ -93,23 +102,33 @@ class Platform extends AbstractPlatform
             $type instanceof Real,
             $type instanceof DoublePrecision,
                 => $value,
-            $type instanceof Date                                => $this->processTypedValue('DATE', $value),
+            $type instanceof Date                                => $this->processTypedValue(
+                keyword: 'DATE',
+                value: $value,
+            ),
             $type instanceof Time                                => $this->processTypedValue(
-                $type->withTimeZone() ? 'TIME WITH TIME ZONE' : 'TIME',
-                $value,
+                keyword: $type->withTimeZone() ? 'TIME WITH TIME ZONE' : 'TIME',
+                value: $value,
             ),
             $type instanceof Timestamp                           => $this->processTypedValue(
-                $type->withTimeZone() ? 'TIMESTAMP WITH TIME ZONE' : 'TIMESTAMP',
-                $value,
+                keyword: $type->withTimeZone() ? 'TIMESTAMP WITH TIME ZONE' : 'TIMESTAMP',
+                value: $value,
             ),
-            $type instanceof Interval                            => $this->processIntervalLiteral($type, $value),
-            default => throw InvalidArgumentException::forInvalidLiteralType($type::class),
+            $type instanceof Interval                            => $this->processIntervalLiteral(
+                type: $type,
+                value: $value,
+            ),
+            default => throw InvalidArgumentException::forInvalidLiteralType(
+                typeClass: $type::class,
+            ),
         };
     }
 
     protected function processTypedValue(string $keyword, string $value): string
     {
-        return "{$keyword} {$this->quoteStringValue($value)}";
+        return "{$keyword} {$this->quoteStringValue(
+     value: $value,
+ )}";
     }
 
     protected function renderIntervalQualifier(Interval $type): string

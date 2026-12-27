@@ -17,7 +17,10 @@ class Floating implements TypeInterface
     public protected(set) ?int $precision {
         set(?int $precision) {
             if (null !== $precision && 1 > $precision) {
-                throw InvalidArgumentException::forNonPositiveTypePrecision('FLOAT', $precision);
+                throw InvalidArgumentException::forNonPositiveTypePrecision(
+                    type: 'FLOAT',
+                    precision: $precision,
+                );
             }
 
             $this->precision = $precision;

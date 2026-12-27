@@ -18,7 +18,10 @@ class Timestamp implements TypeInterface
     public protected(set) ?int $precision {
         set(?int $precision) {
             if (null !== $precision && 0 > $precision) {
-                throw InvalidArgumentException::forNegativeTypePrecision('TIMESTAMP', $precision);
+                throw InvalidArgumentException::forNegativeTypePrecision(
+                    type: 'TIMESTAMP',
+                    precision: $precision,
+                );
             }
 
             $this->precision = $precision;

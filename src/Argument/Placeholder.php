@@ -27,19 +27,27 @@ final readonly class Placeholder implements ExpressionInterface
     public static function named(string $name): ExpressionInterface
     {
         if (1 !== preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name)) {
-            throw InvalidArgumentException::forInvalidPlaceholderName($name);
+            throw InvalidArgumentException::forInvalidPlaceholderName(
+                name: $name,
+            );
         }
 
-        return new self($name);
+        return new self(
+            key: $name,
+        );
     }
 
     public static function positional(int $ordinal): ExpressionInterface
     {
         if ($ordinal < 0) {
-            throw InvalidArgumentException::forInvalidPlaceholderOrdinal($ordinal);
+            throw InvalidArgumentException::forInvalidPlaceholderOrdinal(
+                ordinal: $ordinal,
+            );
         }
 
-        return new self($ordinal);
+        return new self(
+            key: $ordinal,
+        );
     }
 
     /**

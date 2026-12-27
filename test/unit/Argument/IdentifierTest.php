@@ -32,9 +32,15 @@ final class IdentifierTest extends TestCase
     public function itBuildsQualifiedNamesFromExplicitParts(): void
     {
         $qualified = new QualifiedIdentifier(
-            new Identifier('catalog'),
-            new Identifier('schema'),
-            new Identifier('table'),
+            new Identifier(
+                name: 'catalog',
+            ),
+            new Identifier(
+                name: 'schema',
+            ),
+            new Identifier(
+                name: 'table',
+            ),
         );
 
         static::assertSame(
@@ -47,7 +53,12 @@ final class IdentifierTest extends TestCase
     public function itKeepsQuotesDotsAndWhitespaceInsideOneName(): void
     {
         foreach (['weird"name', 'schema.table', 'a b', 'name)--', "x'y", '*'] as $name) {
-            static::assertSame($name, (new Identifier($name))->getName());
+            static::assertSame(
+                $name,
+                (new Identifier(
+                    name: $name,
+                ))->getName(),
+            );
         }
     }
 
@@ -57,7 +68,9 @@ final class IdentifierTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Identifier name must not be empty.');
 
-        new Identifier('');
+        new Identifier(
+            name: '',
+        );
     }
 
     #[Test]
@@ -69,7 +82,9 @@ final class IdentifierTest extends TestCase
         $identifiers = [];
 
         for ($index = 0; $index < $parts; $index++) {
-            $identifiers[] = new Identifier("part{$index}");
+            $identifiers[] = new Identifier(
+                name: "part{$index}",
+            );
         }
 
         new QualifiedIdentifier(...$identifiers);

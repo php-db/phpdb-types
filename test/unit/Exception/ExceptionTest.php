@@ -46,7 +46,12 @@ final class ExceptionTest extends TestCase
     #[Test]
     public function unsupportedFeatureCarriesFeatureSpanAndPlatform(): void
     {
-        $span      = new SourceSpan(1, 2, 1, 8);
+        $span = new SourceSpan(
+            startLine: 1,
+            startColumn: 2,
+            endLine: 1,
+            endColumn: 8,
+        );
         $exception = UnsupportedFeatureException::forUnsupportedFeature(
             feature: SqlFeature::T626,
             span: $span,

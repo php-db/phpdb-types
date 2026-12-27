@@ -17,7 +17,10 @@ class Decimal implements TypeInterface
     public protected(set) int $digits {
         set(int $digits) {
             if (1 > $digits) {
-                throw InvalidArgumentException::forNonPositiveTypePrecision('DECIMAL', $digits);
+                throw InvalidArgumentException::forNonPositiveTypePrecision(
+                    type: 'DECIMAL',
+                    precision: $digits,
+                );
             }
 
             $this->digits = $digits;
@@ -27,7 +30,10 @@ class Decimal implements TypeInterface
     public protected(set) int $scale {
         set(int $scale) {
             if (0 > $scale || $this->digits < $scale) {
-                throw InvalidArgumentException::forInvalidDecimalScale($this->digits, $scale);
+                throw InvalidArgumentException::forInvalidDecimalScale(
+                    digits: $this->digits,
+                    scale: $scale,
+                );
             }
 
             $this->scale = $scale;

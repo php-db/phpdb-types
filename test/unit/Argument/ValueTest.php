@@ -18,7 +18,10 @@ final class ValueTest extends TestCase
     #[Test]
     public function itCarriesAnOptionalTypeDescriptor(): void
     {
-        $type  = new Timestamp(6, true);
+        $type = new Timestamp(
+            precision: 6,
+            withTimeZone: true,
+        );
         $value = new Value(
             value: new DateTimeImmutable('2026-12-26 12:00:00'),
             type: $type,
@@ -35,9 +38,15 @@ final class ValueTest extends TestCase
         $object->name = 'payload';
 
         $values = [
-            new Value('SELECT 1; DROP TABLE users'),
-            new Value($object),
-            new Value("O'Brien"),
+            new Value(
+                value: 'SELECT 1; DROP TABLE users',
+            ),
+            new Value(
+                value: $object,
+            ),
+            new Value(
+                value: "O'Brien",
+            ),
         ];
 
         static::assertSame('SELECT 1; DROP TABLE users', $values[0]->getValue());

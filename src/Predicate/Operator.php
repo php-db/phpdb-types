@@ -24,7 +24,9 @@ final readonly class Operator implements PredicateInterface
         private ExpressionInterface $right,
     ) {
         if (! in_array($operator, self::SYMBOLS, strict: true)) {
-            throw InvalidArgumentException::forInvalidOperator($operator);
+            throw InvalidArgumentException::forInvalidOperator(
+                operator: $operator,
+            );
         }
     }
 

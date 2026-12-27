@@ -17,7 +17,10 @@ class Numeric implements TypeInterface
     public protected(set) int $digits {
         set(int $digits) {
             if (1 > $digits) {
-                throw InvalidArgumentException::forNonPositiveTypePrecision('NUMERIC', $digits);
+                throw InvalidArgumentException::forNonPositiveTypePrecision(
+                    type: 'NUMERIC',
+                    precision: $digits,
+                );
             }
 
             $this->digits = $digits;
@@ -27,7 +30,11 @@ class Numeric implements TypeInterface
     public protected(set) int $scale {
         set(int $scale) {
             if (0 > $scale || $this->digits < $scale) {
-                throw InvalidArgumentException::forInvalidDecimalScale($this->digits, $scale, 'NUMERIC');
+                throw InvalidArgumentException::forInvalidDecimalScale(
+                    digits: $this->digits,
+                    scale: $scale,
+                    type: 'NUMERIC',
+                );
             }
 
             $this->scale = $scale;

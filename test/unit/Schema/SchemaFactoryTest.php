@@ -76,14 +76,18 @@ final class SchemaFactoryTest extends TestCase
     #[Test]
     public function backupAppliesBackupPrefixAndSchema(): void
     {
-        $factory = new SchemaFactory([
-            'prefix'        => 'ww',
-            'schema'        => 'public',
-            'backup_prefix' => 'bck',
-            'backup_schema' => 'backup',
-        ]);
+        $factory = new SchemaFactory(
+            config: [
+                'prefix'        => 'ww',
+                'schema'        => 'public',
+                'backup_prefix' => 'bck',
+                'backup_schema' => 'backup',
+            ],
+        );
 
-        $identifier = $factory->backup(DefaultSchema::Session);
+        $identifier = $factory->backup(
+            schema: DefaultSchema::Session,
+        );
 
         static::assertSame('bck_session', $identifier->getTable());
         static::assertSame('backup', $identifier->getSchema());
@@ -93,43 +97,71 @@ final class SchemaFactoryTest extends TestCase
     #[Test]
     public function backupFallsBackToEnumSchemaWhenNoSchemaIsConfigured(): void
     {
-        $factory = new SchemaFactory(['backup_prefix' => 'bck']);
+        $factory = new SchemaFactory(
+            config: ['backup_prefix' => 'bck'],
+        );
 
-        static::assertSame('app', $factory->backup(NamedSchema::Session)->getSchema());
+        static::assertSame(
+            'app',
+            $factory->backup(
+                schema: NamedSchema::Session,
+            )
+                ->getSchema(),
+        );
     }
 
     #[Test]
     public function backupFallsBackToLiveSchemaWhenNoBackupSchemaIsConfigured(): void
     {
-        $factory = new SchemaFactory([
-            'schema'        => 'public',
-            'backup_prefix' => 'bck',
-        ]);
+        $factory = new SchemaFactory(
+            config: [
+                'schema'        => 'public',
+                'backup_prefix' => 'bck',
+            ],
+        );
 
-        static::assertSame('public', $factory->backup(DefaultSchema::Session)->getSchema());
+        static::assertSame(
+            'public',
+            $factory->backup(
+                schema: DefaultSchema::Session,
+            )
+                ->getSchema(),
+        );
     }
 
     #[Test]
     public function backupIgnoresLiveAndPerTablePrefixes(): void
     {
-        $factory = new SchemaFactory([
-            'prefix'        => 'ww',
-            'prefixes'      => ['session' => 'sess'],
-            'backup_prefix' => 'bck',
-        ]);
+        $factory = new SchemaFactory(
+            config: [
+                'prefix'        => 'ww',
+                'prefixes'      => ['session' => 'sess'],
+                'backup_prefix' => 'bck',
+            ],
+        );
 
-        static::assertSame('bck_session', $factory->backup(DefaultSchema::Session)->getTable());
+        static::assertSame(
+            'bck_session',
+            $factory->backup(
+                schema: DefaultSchema::Session,
+            )
+                ->getTable(),
+        );
     }
 
     #[Test]
     public function backupLeavesTheTableUnprefixedWhenNoBackupPrefixIsConfigured(): void
     {
-        $factory = new SchemaFactory([
-            'prefix'   => 'ww',
-            'prefixes' => ['session' => 'sess'],
-        ]);
+        $factory = new SchemaFactory(
+            config: [
+                'prefix'   => 'ww',
+                'prefixes' => ['session' => 'sess'],
+            ],
+        );
 
-        $identifier = $factory->backup(DefaultSchema::Session);
+        $identifier = $factory->backup(
+            schema: DefaultSchema::Session,
+        );
 
         static::assertSame('session', $identifier->getTable());
         static::assertNull($identifier->getPrefix());
@@ -138,20 +170,34 @@ final class SchemaFactoryTest extends TestCase
     #[Test]
     public function backupPrefersCallTimePrefixOverBackupPrefix(): void
     {
-        $factory = new SchemaFactory(['backup_prefix' => 'bck']);
+        $factory = new SchemaFactory(
+            config: ['backup_prefix' => 'bck'],
+        );
 
-        static::assertSame('tmp_session', $factory->backup(DefaultSchema::Session, prefix: 'tmp')->getTable());
+        static::assertSame(
+            'tmp_session',
+            $factory->backup(
+                schema: DefaultSchema::Session,
+                prefix: 'tmp',
+            )
+                ->getTable(),
+        );
     }
 
     #[Test]
     public function backupPrefersCallTimeSchemaOverPerTableSchema(): void
     {
-        $factory = new SchemaFactory([
-            'backup_prefix' => 'bck',
-            'schemas'       => ['session' => 'tenant'],
-        ]);
+        $factory = new SchemaFactory(
+            config: [
+                'backup_prefix' => 'bck',
+                'schemas'       => ['session' => 'tenant'],
+            ],
+        );
 
-        $identifier = $factory->backup(DefaultSchema::Session, schemaName: 'archive');
+        $identifier = $factory->backup(
+            schema: DefaultSchema::Session,
+            schemaName: 'archive',
+        );
 
         static::assertSame('archive', $identifier->getSchema());
     }
@@ -159,37 +205,53 @@ final class SchemaFactoryTest extends TestCase
     #[Test]
     public function backupPrefersCallTimeSeparatorOverConfigured(): void
     {
-        $factory = new SchemaFactory([
-            'backup_prefix' => 'bck',
-            'separator'     => '__',
-        ]);
+        $factory = new SchemaFactory(
+            config: [
+                'backup_prefix' => 'bck',
+                'separator'     => '__',
+            ],
+        );
 
         static::assertSame(
             'bck--session',
-            $factory->backup(DefaultSchema::Session, separator: '--')->getTable(),
+            $factory->backup(
+                schema: DefaultSchema::Session,
+                separator: '--',
+            )
+                ->getTable(),
         );
     }
 
     #[Test]
     public function backupPrefersPerTableSchemaOverBackupSchema(): void
     {
-        $factory = new SchemaFactory([
-            'backup_prefix' => 'bck',
-            'backup_schema' => 'backup',
-            'schemas'       => ['session' => 'tenant'],
-        ]);
+        $factory = new SchemaFactory(
+            config: [
+                'backup_prefix' => 'bck',
+                'backup_schema' => 'backup',
+                'schemas'       => ['session' => 'tenant'],
+            ],
+        );
 
-        static::assertSame('tenant', $factory->backup(DefaultSchema::Session)->getSchema());
+        static::assertSame(
+            'tenant',
+            $factory->backup(
+                schema: DefaultSchema::Session,
+            )
+                ->getSchema(),
+        );
     }
 
     #[Test]
     public function itAppliesCallTimeOverrides(): void
     {
-        $factory = new SchemaFactory([
-            'prefix'    => 'ww',
-            'schema'    => 'public',
-            'separator' => '__',
-        ]);
+        $factory = new SchemaFactory(
+            config: [
+                'prefix'    => 'ww',
+                'schema'    => 'public',
+                'separator' => '__',
+            ],
+        );
 
         $identifier = $factory(
             DefaultSchema::Session,
@@ -210,7 +272,9 @@ final class SchemaFactoryTest extends TestCase
     #[Test]
     public function itAppliesConfiguredPrefixAndLeavesSchemaUnset(): void
     {
-        $factory    = new SchemaFactory(['prefix' => 'ww']);
+        $factory = new SchemaFactory(
+            config: ['prefix' => 'ww'],
+        );
         $identifier = $factory(DefaultSchema::Session);
 
         static::assertSame('ww_session', $identifier->getTable());
@@ -231,13 +295,15 @@ final class SchemaFactoryTest extends TestCase
     #[Test]
     public function itExposesConfiguredValuesViaGetters(): void
     {
-        $factory = new SchemaFactory([
-            'prefix'        => 'ww',
-            'separator'     => '__',
-            'schema'        => 'public',
-            'backup_prefix' => 'bck',
-            'backup_schema' => 'backup',
-        ]);
+        $factory = new SchemaFactory(
+            config: [
+                'prefix'        => 'ww',
+                'separator'     => '__',
+                'schema'        => 'public',
+                'backup_prefix' => 'bck',
+                'backup_schema' => 'backup',
+            ],
+        );
 
         static::assertSame('ww', $factory->getPrefix());
         static::assertSame('__', $factory->getSeparator());
@@ -249,9 +315,18 @@ final class SchemaFactoryTest extends TestCase
     #[Test]
     public function itFeedsAFactoryProducedIdentifierIntoSelectCompilation(): void
     {
-        $factory  = new SchemaFactory(['prefix' => 'ww']);
-        $compiled = (new Platform(new Capabilities([], 100)))->compile(
-            Select::create()->from($factory(NamedSchema::Session)),
+        $factory = new SchemaFactory(
+            config: ['prefix' => 'ww'],
+        );
+        $compiled = (new Platform(
+            capabilities: new Capabilities(
+                features: [],
+                maxParameters: 100,
+            ),
+        ))->compile(
+            sqlObject: Select::create()->from(
+                table: $factory(NamedSchema::Session),
+            ),
         );
 
         static::assertSame('SELECT * FROM "app"."ww_session"', $compiled->getSql());
@@ -260,7 +335,9 @@ final class SchemaFactoryTest extends TestCase
     #[Test]
     public function itPrefersConfiguredSchemaOverEnumConstant(): void
     {
-        $factory = new SchemaFactory(['schema' => 'public']);
+        $factory = new SchemaFactory(
+            config: ['schema' => 'public'],
+        );
 
         static::assertSame('public', $factory(NamedSchema::Session)->getSchema());
     }
@@ -268,10 +345,12 @@ final class SchemaFactoryTest extends TestCase
     #[Test]
     public function itPrefersPerTablePrefixOverAppWidePrefix(): void
     {
-        $factory = new SchemaFactory([
-            'prefix'   => 'ww',
-            'prefixes' => ['session' => 'sess'],
-        ]);
+        $factory = new SchemaFactory(
+            config: [
+                'prefix'   => 'ww',
+                'prefixes' => ['session' => 'sess'],
+            ],
+        );
 
         static::assertSame('sess_session', $factory(DefaultSchema::Session)->getTable());
     }
@@ -279,10 +358,12 @@ final class SchemaFactoryTest extends TestCase
     #[Test]
     public function itPrefersPerTableSchemaOverAppWideSchema(): void
     {
-        $factory = new SchemaFactory([
-            'schema'  => 'public',
-            'schemas' => ['session' => 'tenant'],
-        ]);
+        $factory = new SchemaFactory(
+            config: [
+                'schema'  => 'public',
+                'schemas' => ['session' => 'tenant'],
+            ],
+        );
 
         static::assertSame('tenant', $factory(DefaultSchema::Session)->getSchema());
     }
@@ -290,7 +371,9 @@ final class SchemaFactoryTest extends TestCase
     #[Test]
     public function itPreservesSchemaFromEnumConstant(): void
     {
-        $factory = new SchemaFactory(['prefix' => 'ww']);
+        $factory = new SchemaFactory(
+            config: ['prefix' => 'ww'],
+        );
 
         static::assertSame('app', $factory(NamedSchema::Session)->getSchema());
     }
@@ -323,7 +406,9 @@ final class SchemaFactoryTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage($message);
 
-        new SchemaFactory($config);
+        new SchemaFactory(
+            config: $config,
+        );
     }
 
     /**
@@ -336,7 +421,9 @@ final class SchemaFactoryTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage($message);
 
-        new SchemaFactory($config);
+        new SchemaFactory(
+            config: $config,
+        );
     }
 
     #[Test]
@@ -354,7 +441,9 @@ final class SchemaFactoryTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Schema configuration key "0" is not supported.');
 
-        new SchemaFactory(['value']);
+        new SchemaFactory(
+            config: ['value'],
+        );
     }
 
     #[Test]
@@ -363,16 +452,20 @@ final class SchemaFactoryTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Schema configuration key "unknown" is not supported.');
 
-        new SchemaFactory(['unknown' => 'value']);
+        new SchemaFactory(
+            config: ['unknown' => 'value'],
+        );
     }
 
     #[Test]
     public function itUsesCustomSeparator(): void
     {
-        $factory = new SchemaFactory([
-            'prefix'    => 'ww',
-            'separator' => '__',
-        ]);
+        $factory = new SchemaFactory(
+            config: [
+                'prefix'    => 'ww',
+                'separator' => '__',
+            ],
+        );
 
         static::assertSame('ww__session', $factory(DefaultSchema::Session)->getTable());
     }

@@ -21,11 +21,16 @@ class Interval implements TypeInterface
         set(?int $leadingPrecision) {
             if (null !== $leadingPrecision) {
                 if (0 > $leadingPrecision) {
-                    throw InvalidArgumentException::forNegativeTypePrecision('INTERVAL', $leadingPrecision);
+                    throw InvalidArgumentException::forNegativeTypePrecision(
+                        type: 'INTERVAL',
+                        precision: $leadingPrecision,
+                    );
                 }
 
                 if (! $this->qualifier->allowsLeadingPrecision()) {
-                    throw InvalidArgumentException::forInvalidIntervalLeadingPrecision($this->qualifier);
+                    throw InvalidArgumentException::forInvalidIntervalLeadingPrecision(
+                        qualifier: $this->qualifier,
+                    );
                 }
             }
 
@@ -37,11 +42,16 @@ class Interval implements TypeInterface
         set(?int $fractionalPrecision) {
             if (null !== $fractionalPrecision) {
                 if (0 > $fractionalPrecision) {
-                    throw InvalidArgumentException::forNegativeTypePrecision('INTERVAL', $fractionalPrecision);
+                    throw InvalidArgumentException::forNegativeTypePrecision(
+                        type: 'INTERVAL',
+                        precision: $fractionalPrecision,
+                    );
                 }
 
                 if (! $this->qualifier->allowsFractionalSecondsPrecision()) {
-                    throw InvalidArgumentException::forInvalidIntervalFractionalPrecision($this->qualifier);
+                    throw InvalidArgumentException::forInvalidIntervalFractionalPrecision(
+                        qualifier: $this->qualifier,
+                    );
                 }
             }
 

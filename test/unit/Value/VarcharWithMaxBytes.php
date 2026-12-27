@@ -19,8 +19,8 @@ final class VarcharWithMaxBytes extends Varchar
         set(string $value) {
             if (strlen($value) > $this->length) {
                 throw InvalidArgumentException::forInvalidLiteralValue(
-                    "a string of at most {$this->length} bytes",
-                    strlen($value) . ' bytes',
+                    expected: "a string of at most {$this->length} bytes",
+                    given: strlen($value) . ' bytes',
                 );
             }
 

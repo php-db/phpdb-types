@@ -51,7 +51,13 @@ final class InjectionPayloadCorpusTest extends TestCase
                 . '"';
 
             $compiled = $platform->compile(
-                Select::create()->columns([$payload])->from($payload),
+                sqlObject: Select::create()
+                    ->columns(
+                        columns: [$payload],
+                    )
+                    ->from(
+                        table: $payload,
+                    ),
             );
 
             static::assertSame("SELECT {$quoted} FROM {$quoted}", $compiled->getSql());
@@ -66,12 +72,22 @@ final class InjectionPayloadCorpusTest extends TestCase
 
         foreach (self::PAYLOADS as $payload) {
             $compiled = $platform->compile(
-                Select::create()
-                    ->columns(['id'])
-                    ->from('users')
-                    ->where(['name' => $payload, 'email' => [$payload, 'x@example.com']])
-                    ->order(['id' => SortDirection::Ascending])
-                    ->limit(10),
+                sqlObject: Select::create()
+                    ->columns(
+                        columns: ['id'],
+                    )
+                    ->from(
+                        table: 'users',
+                    )
+                    ->where(
+                        predicate: ['name' => $payload, 'email' => [$payload, 'x@example.com']],
+                    )
+                    ->order(
+                        order: ['id' => SortDirection::Ascending],
+                    )
+                    ->limit(
+                        limit: 10,
+                    ),
             );
 
             $expected =
@@ -96,9 +112,11 @@ final class InjectionPayloadCorpusTest extends TestCase
 
     private function platform(): Platform
     {
-        return new Platform(new Capabilities(
-            features: SqlFeature::cases(),
-            maxParameters: 65_535,
-        ));
+        return new Platform(
+            capabilities: new Capabilities(
+                features: SqlFeature::cases(),
+                maxParameters: 65_535,
+            ),
+        );
     }
 }

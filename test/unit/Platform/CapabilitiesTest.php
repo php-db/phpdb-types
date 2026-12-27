@@ -27,7 +27,12 @@ final class CapabilitiesTest extends TestCase
 
         foreach ($this->commonProfileFeatures() as $feature) {
             static::assertTrue($feature->isBaseline(), $feature->value);
-            static::assertTrue($capabilities->supports($feature), $feature->value);
+            static::assertTrue(
+                $capabilities->supports(
+                    feature: $feature,
+                ),
+                $feature->value,
+            );
         }
     }
 
@@ -39,13 +44,27 @@ final class CapabilitiesTest extends TestCase
             maxParameters: 65_535,
         );
 
-        static::assertTrue($capabilities->supports(SqlFeature::CORE));
-        static::assertTrue($capabilities->supports(SqlFeature::CTE));
-        static::assertTrue($capabilities->supports(SqlFeature::OFFSET_FETCH));
-        static::assertTrue($capabilities->supports(SqlFeature::F292));
-        static::assertTrue($capabilities->supports(SqlFeature::T626));
-        static::assertFalse($capabilities->supports(SqlFeature::T054));
-        static::assertFalse($capabilities->supports(SqlFeature::FILTER));
+        static::assertTrue($capabilities->supports(
+            feature: SqlFeature::CORE,
+        ));
+        static::assertTrue($capabilities->supports(
+            feature: SqlFeature::CTE,
+        ));
+        static::assertTrue($capabilities->supports(
+            feature: SqlFeature::OFFSET_FETCH,
+        ));
+        static::assertTrue($capabilities->supports(
+            feature: SqlFeature::F292,
+        ));
+        static::assertTrue($capabilities->supports(
+            feature: SqlFeature::T626,
+        ));
+        static::assertFalse($capabilities->supports(
+            feature: SqlFeature::T054,
+        ));
+        static::assertFalse($capabilities->supports(
+            feature: SqlFeature::FILTER,
+        ));
         static::assertSame(65_535, $capabilities->maxParameters());
     }
 
@@ -78,14 +97,29 @@ final class CapabilitiesTest extends TestCase
 
         foreach ($gated as $feature) {
             static::assertFalse($feature->isBaseline(), $feature->value);
-            static::assertFalse($empty->supports($feature), $feature->value);
+            static::assertFalse(
+                $empty->supports(
+                    feature: $feature,
+                ),
+                $feature->value,
+            );
         }
 
-        static::assertTrue($enabled->supports(SqlFeature::FILTER));
-        static::assertTrue($enabled->supports(SqlFeature::RETURNING));
-        static::assertTrue($enabled->supports(SqlFeature::E051_09));
-        static::assertTrue($enabled->supports(SqlFeature::F051_01));
-        static::assertFalse($enabled->supports(SqlFeature::T054));
+        static::assertTrue($enabled->supports(
+            feature: SqlFeature::FILTER,
+        ));
+        static::assertTrue($enabled->supports(
+            feature: SqlFeature::RETURNING,
+        ));
+        static::assertTrue($enabled->supports(
+            feature: SqlFeature::E051_09,
+        ));
+        static::assertTrue($enabled->supports(
+            feature: SqlFeature::F051_01,
+        ));
+        static::assertFalse($enabled->supports(
+            feature: SqlFeature::T054,
+        ));
     }
 
     #[Test]

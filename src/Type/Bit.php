@@ -17,7 +17,10 @@ class Bit implements TypeInterface
     public protected(set) int $length {
         set(int $length) {
             if (1 > $length) {
-                throw InvalidArgumentException::forInvalidTypeLength('BIT', $length);
+                throw InvalidArgumentException::forInvalidTypeLength(
+                    type: 'BIT',
+                    length: $length,
+                );
             }
 
             $this->length = $length;

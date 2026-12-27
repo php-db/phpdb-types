@@ -41,7 +41,12 @@ final class UnsupportedFeatureException extends RuntimeException implements Unsu
             );
         }
 
-        return new self($message, $feature, $span, $platformName);
+        return new self(
+            message: $message,
+            feature: $feature,
+            span: $span,
+            platformName: $platformName,
+        );
     }
 
     #[Override]

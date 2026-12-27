@@ -66,24 +66,34 @@ final readonly class SchemaFactory
     {
         foreach ($config as $key => $value) { // @mago-expect analysis:mixed-assignment
             if (! is_string($key)) {
-                throw InvalidArgumentException::forInvalidSchemaConfigKey((string) $key);
+                throw InvalidArgumentException::forInvalidSchemaConfigKey(
+                    key: (string) $key,
+                );
             }
 
             if (in_array($key, self::SCALAR_KEYS, strict: true)) {
                 if (! is_string($value) || '' === $value) {
-                    throw InvalidArgumentException::forInvalidSchemaConfigValue($key, 'a non-empty string');
+                    throw InvalidArgumentException::forInvalidSchemaConfigValue(
+                        key: $key,
+                        expected: 'a non-empty string',
+                    );
                 }
 
                 continue;
             }
 
             if (in_array($key, self::MAP_KEYS, strict: true)) {
-                self::assertStringMap($key, $value);
+                self::assertStringMap(
+                    key: $key,
+                    value: $value,
+                );
 
                 continue;
             }
 
-            throw InvalidArgumentException::forInvalidSchemaConfigKey($key);
+            throw InvalidArgumentException::forInvalidSchemaConfigKey(
+                key: $key,
+            );
         }
 
         $this->config = $config; // @mago-expect analysis:invalid-property-assignment-value
@@ -93,16 +103,16 @@ final readonly class SchemaFactory
     {
         if (! is_array($value)) {
             throw InvalidArgumentException::forInvalidSchemaConfigValue(
-                $key,
-                'an array mapping non-empty strings to non-empty strings',
+                key: $key,
+                expected: 'an array mapping non-empty strings to non-empty strings',
             );
         }
 
         foreach ($value as $entryKey => $entryValue) { // @mago-expect analysis:mixed-assignment
             if (! is_string($entryKey) || '' === $entryKey || ! is_string($entryValue) || '' === $entryValue) {
                 throw InvalidArgumentException::forInvalidSchemaConfigValue(
-                    $key,
-                    'an array mapping non-empty strings to non-empty strings',
+                    key: $key,
+                    expected: 'an array mapping non-empty strings to non-empty strings',
                 );
             }
         }
@@ -114,7 +124,7 @@ final readonly class SchemaFactory
 
         if (! is_string($value) || '' === $value) {
             throw InvalidArgumentException::forInvalidSchemaEnumValue(
-                is_string($value) ? 'an empty string' : get_debug_type($value),
+                given: is_string($value) ? 'an empty string' : get_debug_type($value),
             );
         }
 
@@ -130,7 +140,9 @@ final readonly class SchemaFactory
         ?string $prefix = null,
         ?string $separator = null,
     ): TableIdentifierInterface {
-        $name          = self::tableName($schema);
+        $name = self::tableName(
+            schema: $schema,
+        );
         $schemas       = $this->config['schemas'] ?? [];
         $enumSchema    = $schema::NAME;
         $defaultSchema = '' === $enumSchema ? null : $enumSchema; // @mago-expect analysis:redundant-comparison, analysis:redundant-condition
@@ -181,7 +193,9 @@ final readonly class SchemaFactory
         ?string $prefix = null,
         ?string $separator = null,
     ): TableIdentifierInterface {
-        $name          = self::tableName($schema);
+        $name = self::tableName(
+            schema: $schema,
+        );
         $prefixes      = $this->config['prefixes'] ?? [];
         $schemas       = $this->config['schemas'] ?? [];
         $enumSchema    = $schema::NAME;

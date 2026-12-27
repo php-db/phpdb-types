@@ -33,7 +33,13 @@ final class SelectTest extends TestCase
     #[Test]
     public function itAcceptsAValidatedNumericLiteralLimit(): void
     {
-        $fetchFirst = Select::create()->limit(Literal::fromValidatedNumeric('10'))->getFetchFirst();
+        $fetchFirst = Select::create()
+            ->limit(
+                limit: Literal::fromValidatedNumeric(
+                    digits: '10',
+                ),
+            )
+            ->getFetchFirst();
 
         static::assertInstanceOf(FetchFirst::class, $fetchFirst);
         static::assertSame('10', $fetchFirst->getCount()->getValue());
@@ -42,12 +48,16 @@ final class SelectTest extends TestCase
     #[Test]
     public function itAcceptsOrderEntriesKeyedByColumnWithASortDirection(): void
     {
-        $select = Select::create()->order([
-            'name'       => SortDirection::Ascending,
-            'created_at' => SortDirection::Descending,
-            new Identifier('id'),
-            'email',
-        ]);
+        $select = Select::create()->order(
+            order: [
+                'name'       => SortDirection::Ascending,
+                'created_at' => SortDirection::Descending,
+                new Identifier(
+                    name: 'id',
+                ),
+                'email',
+            ],
+        );
 
         static::assertCount(4, $select->getOrder());
         static::assertSame(SortDirection::Ascending, $select->getOrder()[0]['direction']);
@@ -59,12 +69,30 @@ final class SelectTest extends TestCase
     #[Test]
     public function itAppendsJoinsWithExplicitJoinTypesAndConditions(): void
     {
-        $on = new Operator(new Identifier('orders.user_id'), '=', new Identifier('users.id'));
+        $on = new Operator(
+            left: new Identifier(
+                name: 'orders.user_id',
+            ),
+            operator: '=',
+            right: new Identifier(
+                name: 'users.id',
+            ),
+        );
 
         $select = Select::create()
-            ->from('users')
-            ->join('orders', $on, JoinType::Left)
-            ->join('profiles', null, JoinType::Cross);
+            ->from(
+                table: 'users',
+            )
+            ->join(
+                table: 'orders',
+                on: $on,
+                type: JoinType::Left,
+            )
+            ->join(
+                table: 'profiles',
+                on: null,
+                type: JoinType::Cross,
+            );
 
         static::assertCount(2, $select->getJoins());
         static::assertSame(JoinType::Left, $select->getJoins()[0]['type']);
@@ -77,8 +105,12 @@ final class SelectTest extends TestCase
     #[Test]
     public function itCombinesRepeatedHavingCallsWithAnd(): void
     {
-        $first  = Select::create()->having(['a' => 1]);
-        $second = $first->having(['b' => 2]);
+        $first = Select::create()->having(
+            predicate: ['a' => 1],
+        );
+        $second = $first->having(
+            predicate: ['b' => 2],
+        );
 
         static::assertInstanceOf(Operator::class, $first->getHaving());
         static::assertInstanceOf(PredicateSet::class, $second->getHaving());
@@ -89,8 +121,12 @@ final class SelectTest extends TestCase
     #[Test]
     public function itCombinesRepeatedWhereCallsWithAnd(): void
     {
-        $first  = Select::create()->where(['a' => 1]);
-        $second = $first->where(['b' => 2]);
+        $first = Select::create()->where(
+            predicate: ['a' => 1],
+        );
+        $second = $first->where(
+            predicate: ['b' => 2],
+        );
 
         static::assertInstanceOf(Operator::class, $first->getWhere());
         static::assertInstanceOf(PredicateSet::class, $second->getWhere());
@@ -101,10 +137,26 @@ final class SelectTest extends TestCase
     #[Test]
     public function itCreatesCombineNodesForSetOperations(): void
     {
-        $left  = Select::create()->columns(['id'])->from('a');
-        $right = Select::create()->columns(['id'])->from('b');
+        $left = Select::create()
+            ->columns(
+                columns: ['id'],
+            )
+            ->from(
+                table: 'a',
+            );
+        $right = Select::create()
+            ->columns(
+                columns: ['id'],
+            )
+            ->from(
+                table: 'b',
+            );
 
-        $combine = $left->combine($right, SetOperator::Union, Quantifier::All);
+        $combine = $left->combine(
+            select: $right,
+            operator: SetOperator::Union,
+            quantifier: Quantifier::All,
+        );
 
         static::assertInstanceOf(Combine::class, $combine);
         static::assertSame($left, $combine->getLeft());
@@ -116,7 +168,13 @@ final class SelectTest extends TestCase
     #[Test]
     public function itLowersLimitAndOffsetToStandardClauses(): void
     {
-        $select     = Select::create()->limit(10)->offset(20);
+        $select = Select::create()
+            ->limit(
+                limit: 10,
+            )
+            ->offset(
+                offset: 20,
+            );
         $fetchFirst = $select->getFetchFirst();
         $offset     = $select->getOffset();
 
@@ -129,11 +187,19 @@ final class SelectTest extends TestCase
     #[Test]
     public function itNormalizesGroupEntriesAndAppendsRepeatedGroupCalls(): void
     {
-        $qualified = new QualifiedIdentifier(new Identifier('users'), new Identifier('id'));
+        $qualified = new QualifiedIdentifier(new Identifier(
+            name: 'users',
+        ), new Identifier(
+            name: 'id',
+        ));
 
         $select = Select::create()
-            ->group(['status', $qualified])
-            ->group(['created_at']);
+            ->group(
+                group: ['status', $qualified],
+            )
+            ->group(
+                group: ['created_at'],
+            );
 
         static::assertCount(3, $select->getGroup());
         static::assertSame('status', $select->getGroup()[0]->getName());
@@ -144,7 +210,9 @@ final class SelectTest extends TestCase
     #[Test]
     public function itRecordsTheSelectQuantifier(): void
     {
-        $select = Select::create()->quantifier(Quantifier::Distinct);
+        $select = Select::create()->quantifier(
+            quantifier: Quantifier::Distinct,
+        );
 
         static::assertSame(Quantifier::Distinct, $select->getQuantifier());
     }
@@ -155,7 +223,13 @@ final class SelectTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('INNER JOIN requires an ON condition.');
 
-        Select::create()->from('users')->join('orders');
+        Select::create()
+            ->from(
+                table: 'users',
+            )
+            ->join(
+                table: 'orders',
+            );
     }
 
     #[Test]
@@ -165,8 +239,22 @@ final class SelectTest extends TestCase
         $this->expectExceptionMessage('CROSS JOIN does not accept an ON condition.');
 
         Select::create()
-            ->from('users')
-            ->join('orders', new Operator(new Identifier('a'), '=', new Identifier('b')), JoinType::Cross);
+            ->from(
+                table: 'users',
+            )
+            ->join(
+                table: 'orders',
+                on: new Operator(
+                    left: new Identifier(
+                        name: 'a',
+                    ),
+                    operator: '=',
+                    right: new Identifier(
+                        name: 'b',
+                    ),
+                ),
+                type: JoinType::Cross,
+            );
     }
 
     #[Test]
@@ -175,7 +263,9 @@ final class SelectTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Column of type "int" is not supported');
 
-        Select::create()->columns([42]);
+        Select::create()->columns(
+            columns: [42],
+        );
     }
 
     #[Test]
@@ -184,7 +274,9 @@ final class SelectTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Offset must not be negative; -1 given.');
 
-        Select::create()->offset(-1);
+        Select::create()->offset(
+            offset: -1,
+        );
     }
 
     #[Test]
@@ -193,7 +285,9 @@ final class SelectTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('FETCH FIRST expects an integer greater than zero; 0 given.');
 
-        Select::create()->limit(0);
+        Select::create()->limit(
+            limit: 0,
+        );
     }
 
     #[Test]
@@ -201,7 +295,9 @@ final class SelectTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        Select::create()->where(['1=1']);
+        Select::create()->where(
+            predicate: ['1=1'],
+        );
     }
 
     #[Test]
@@ -212,7 +308,9 @@ final class SelectTest extends TestCase
             'Order entries must be expression nodes or identifier strings mapped to a SortDirection case.',
         );
 
-        Select::create()->order(['name' => 'DESC']);
+        Select::create()->order(
+            order: ['name' => 'DESC'],
+        );
     }
 
     #[Test]
@@ -221,16 +319,24 @@ final class SelectTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('GROUP BY entry of type "int" is not supported');
 
-        Select::create()->group([42]);
+        Select::create()->group(
+            group: [42],
+        );
     }
 
     #[Test]
     public function itReturnsANewInstanceFromEveryFluentCall(): void
     {
         $base        = Select::create();
-        $withColumns = $base->columns(['id']);
-        $withFrom    = $withColumns->from('users');
-        $withWhere   = $withFrom->where(['status' => 'active']);
+        $withColumns = $base->columns(
+            columns: ['id'],
+        );
+        $withFrom = $withColumns->from(
+            table: 'users',
+        );
+        $withWhere = $withFrom->where(
+            predicate: ['status' => 'active'],
+        );
 
         static::assertNotSame($base, $withColumns);
         static::assertSame([], $base->getColumns());
@@ -242,12 +348,16 @@ final class SelectTest extends TestCase
     #[Test]
     public function itTreatsAStringKeyAsTheColumnAliasAndPlainStringsAsWholeIdentifiers(): void
     {
-        $select = Select::create()->columns([
-            'id',
-            'display' => 'name',
-            'total'   => TrustedSql::expression('COUNT(*)'),
-            '*',
-        ]);
+        $select = Select::create()->columns(
+            columns: [
+                'id',
+                'display' => 'name',
+                'total'   => TrustedSql::expression(
+                    sql: 'COUNT(*)',
+                ),
+                '*',
+            ],
+        );
 
         static::assertSame('id', $select->getColumns()[0]['expression']->getName());
         static::assertNull($select->getColumns()[0]['alias']);
@@ -260,7 +370,9 @@ final class SelectTest extends TestCase
     #[Test]
     public function itWrapsArrayPredicateValuesAsParametersAndNullsAsIsNull(): void
     {
-        $select = Select::create()->where(['status' => 'active', 'deleted_at' => null, 'id' => [1, 2]]);
+        $select = Select::create()->where(
+            predicate: ['status' => 'active', 'deleted_at' => null, 'id' => [1, 2]],
+        );
 
         static::assertInstanceOf(PredicateSet::class, $select->getWhere());
         $predicates = $select->getWhere()->getPredicates();

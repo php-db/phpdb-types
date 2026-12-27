@@ -287,8 +287,10 @@ below maps to those documents.
   repositories keep only a thin caller workflow and define no repo-local CI jobs or Mago version
   pins. Mago is pinned and bumped in `phpdb-qa-tools` (1.70.1).
 - **GUD-001**: Use `match` for discrete node and keyword dispatch instead of chained `if` blocks.
-- **GUD-002**: Use named parameters for methods with more than one argument, and named constructors
-  for exceptions (`forUnsupportedFeature`, `forInvalidPlacement`, and similar).
+- **GUD-002**: Use named arguments for all calls to project constructors and methods, including
+  single-argument calls, so call sites read as intent and review clearly. PHP built-ins may remain
+  positional where names add noise. Use named constructors for exceptions
+  (`forUnsupportedFeature`, `forInvalidPlacement`, and similar).
 - **GUD-003**: Keep domain naming aligned with the historical PhpDb vocabulary wherever a
   historical class exists.
 - **PAT-001**: Strategy pattern for `PlatformInterface`, one implementation per driver package,

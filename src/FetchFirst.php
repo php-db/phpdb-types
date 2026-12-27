@@ -22,7 +22,10 @@ final readonly class FetchFirst implements SqlInterface
         private bool $withTies = false,
     ) {
         if (is_int($count) && $count < 1) {
-            throw InvalidArgumentException::forNonPositiveLimit('FETCH FIRST', $count);
+            throw InvalidArgumentException::forNonPositiveLimit(
+                method: 'FETCH FIRST',
+                value: $count,
+            );
         }
     }
 

@@ -30,7 +30,9 @@ final readonly class Literal implements ExpressionInterface
             throw InvalidArgumentException::forEmptySqlFragment();
         }
 
-        return new self($sql);
+        return new self(
+            sql: $sql,
+        );
     }
 
     public function getSql(): string

@@ -18,7 +18,10 @@ class Varchar implements TypeInterface
     public protected(set) int $length {
         set(int $length) {
             if (1 > $length) {
-                throw InvalidArgumentException::forInvalidTypeLength('CHARACTER VARYING', $length);
+                throw InvalidArgumentException::forInvalidTypeLength(
+                    type: 'CHARACTER VARYING',
+                    length: $length,
+                );
             }
 
             $this->length = $length;

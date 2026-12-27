@@ -26,7 +26,9 @@ final readonly class QualifiedIdentifier implements ExpressionInterface
     public function __construct(Identifier ...$parts)
     {
         if (count($parts) < 2 || count($parts) > 3) {
-            throw InvalidArgumentException::forInvalidIdentifierPartCount(count($parts));
+            throw InvalidArgumentException::forInvalidIdentifierPartCount(
+                count: count($parts),
+            );
         }
 
         $this->parts = array_values($parts);

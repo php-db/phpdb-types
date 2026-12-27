@@ -41,7 +41,9 @@ final class LiteralTest extends TestCase
     #[Test]
     public function itRepresentsUntypedNullLiterals(): void
     {
-        $null = TypedLiteral::fromSql(null);
+        $null = TypedLiteral::fromSql(
+            value: null,
+        );
 
         static::assertNull($null->getType());
         static::assertNull($null->getValue());
@@ -50,11 +52,13 @@ final class LiteralTest extends TestCase
     #[Test]
     public function itRetainsNumericSpellingAndDecimalTypeAttributes(): void
     {
-        $literal = TypedLiteral::fromSql(new Value\Decimal(
-            value: '12.50',
-            digits: 5,
-            scale: 2,
-        ));
+        $literal = TypedLiteral::fromSql(
+            value: new Value\Decimal(
+                value: '12.50',
+                digits: 5,
+                scale: 2,
+            ),
+        );
         $type = $literal->getType();
 
         static::assertInstanceOf(Value\Decimal::class, $type);

@@ -31,8 +31,18 @@ final class TrustedSqlTest extends TestCase
     #[Test]
     public function itIsTheExplicitFactoryForRawSqlNodes(): void
     {
-        static::assertSame('COUNT(*)', TrustedSql::expression('COUNT(*)')->getSql());
-        static::assertSame('DEFAULT', TrustedSql::literal('DEFAULT')->getSql());
+        static::assertSame(
+            'COUNT(*)',
+            TrustedSql::expression(
+                sql: 'COUNT(*)',
+            )->getSql(),
+        );
+        static::assertSame(
+            'DEFAULT',
+            TrustedSql::literal(
+                sql: 'DEFAULT',
+            )->getSql(),
+        );
     }
 
     #[Test]
@@ -42,7 +52,9 @@ final class TrustedSqlTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Trusted SQL fragment must not be empty.');
 
-        TrustedSql::expression($sql);
+        TrustedSql::expression(
+            sql: $sql,
+        );
     }
 
     #[Test]
