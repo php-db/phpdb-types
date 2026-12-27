@@ -4,15 +4,10 @@ declare(strict_types=1);
 
 namespace PhpDbTest\Sql\Literal;
 
-use PhpDb\Sql\Exception\InvalidArgumentException;
 use PhpDb\Sql\Literal\LiteralInterface;
 use PhpDb\Sql\Literal\TypedLiteral;
-use PhpDb\Sql\Type\Date;
-use PhpDb\Sql\Type\Decimal;
-use PhpDb\Sql\Type\Varchar;
-use PhpDb\Sql\TypeInterface;
+use PhpDb\Sql\Value;
 use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
@@ -20,30 +15,6 @@ use ReflectionMethod;
 #[CoversClass(TypedLiteral::class)]
 final class LiteralTest extends TestCase
 {
-    /**
-     * @return iterable<string, array{?TypeInterface, string|bool|null, string}>
-     */
-    public static function mismatchedValues(): iterable
-    {
-        yield 'untyped null given a string' => [
-            null,
-            'x',
-            'Literal value must be null; string given.',
-        ];
-        yield 'string type given a bool' => [
-            new Varchar(
-                length: 1,
-            ),
-            true,
-            'Literal value must be a string; bool given.',
-        ];
-        yield 'date type given a bool' => [
-            new Date(),
-            false,
-            'Literal value must be a string; bool given.',
-        ];
-    }
-
     #[Test]
     public function itKeepsTheConstructorNonPublic(): void
     {
@@ -51,40 +22,26 @@ final class LiteralTest extends TestCase
     }
 
     #[Test]
-    public function itPairsATypeDescriptorWithItsDecodedPayload(): void
+    public function itPairsATypedValueWithItsDecodedPayload(): void
     {
-        $type = new Varchar(
+        $value = new Value\Varchar(
+            value: "O'Brien",
             length: 7,
         );
-        $value = "O'Brien";
 
         $literal = TypedLiteral::fromSql(
-            type: $type,
             value: $value,
         );
 
         static::assertInstanceOf(LiteralInterface::class, $literal);
-        static::assertSame($type, $literal->getType());
-        static::assertSame($value, $literal->getValue());
-    }
-
-    #[Test]
-    #[DataProvider('mismatchedValues')]
-    public function itRejectsAPayloadThatDoesNotMatchItsType(
-        ?TypeInterface $type,
-        string|bool|null $value,
-        string $message,
-    ): void {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage($message);
-
-        TypedLiteral::fromSql($type, $value);
+        static::assertSame($value, $literal->getType());
+        static::assertSame("O'Brien", $literal->getValue());
     }
 
     #[Test]
     public function itRepresentsUntypedNullLiterals(): void
     {
-        $null = TypedLiteral::fromSql(null, null);
+        $null = TypedLiteral::fromSql(null);
 
         static::assertNull($null->getType());
         static::assertNull($null->getValue());
@@ -93,13 +50,14 @@ final class LiteralTest extends TestCase
     #[Test]
     public function itRetainsNumericSpellingAndDecimalTypeAttributes(): void
     {
-        $literal = TypedLiteral::fromSql(new Decimal(
+        $literal = TypedLiteral::fromSql(new Value\Decimal(
+            value: '12.50',
             digits: 5,
             scale: 2,
-        ), '12.50');
+        ));
         $type = $literal->getType();
 
-        static::assertInstanceOf(Decimal::class, $type);
+        static::assertInstanceOf(Value\Decimal::class, $type);
         static::assertSame('12.50', $literal->getValue());
         static::assertSame(5, $type->getDigits());
         static::assertSame(2, $type->getScale());

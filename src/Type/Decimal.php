@@ -12,19 +12,32 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-readonly class Decimal implements TypeInterface
+class Decimal implements TypeInterface
 {
-    public function __construct(
-        private int $digits,
-        private int $scale = 0,
-    ) {
-        if (1 > $digits) {
-            throw InvalidArgumentException::forNonPositiveTypePrecision('DECIMAL', $digits);
-        }
+    public protected(set) int $digits {
+        set(int $digits) {
+            if (1 > $digits) {
+                throw InvalidArgumentException::forNonPositiveTypePrecision('DECIMAL', $digits);
+            }
 
-        if (0 > $scale || $digits < $scale) {
-            throw InvalidArgumentException::forInvalidDecimalScale($digits, $scale);
+            $this->digits = $digits;
         }
+    }
+
+    public protected(set) int $scale {
+        set(int $scale) {
+            if (0 > $scale || $this->digits < $scale) {
+                throw InvalidArgumentException::forInvalidDecimalScale($this->digits, $scale);
+            }
+
+            $this->scale = $scale;
+        }
+    }
+
+    public function __construct(int $digits, int $scale = 0)
+    {
+        $this->digits = $digits;
+        $this->scale  = $scale;
     }
 
     public function getDigits(): int

@@ -13,15 +13,24 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-readonly class Time implements TypeInterface
+class Time implements TypeInterface
 {
-    public function __construct(
-        private ?int $precision = null,
-        private bool $withTimeZone = false,
-    ) {
-        if (null !== $precision && 0 > $precision) {
-            throw InvalidArgumentException::forNegativeTypePrecision('TIME', $precision);
+    public protected(set) ?int $precision {
+        set(?int $precision) {
+            if (null !== $precision && 0 > $precision) {
+                throw InvalidArgumentException::forNegativeTypePrecision('TIME', $precision);
+            }
+
+            $this->precision = $precision;
         }
+    }
+
+    public protected(set) bool $withTimeZone;
+
+    public function __construct(?int $precision = null, bool $withTimeZone = false)
+    {
+        $this->precision    = $precision;
+        $this->withTimeZone = $withTimeZone;
     }
 
     public function getPrecision(): ?int

@@ -12,14 +12,21 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-readonly class Floating implements TypeInterface
+class Floating implements TypeInterface
 {
-    public function __construct(
-        private ?int $precision = null,
-    ) {
-        if (null !== $precision && 1 > $precision) {
-            throw InvalidArgumentException::forNonPositiveTypePrecision('FLOAT', $precision);
+    public protected(set) ?int $precision {
+        set(?int $precision) {
+            if (null !== $precision && 1 > $precision) {
+                throw InvalidArgumentException::forNonPositiveTypePrecision('FLOAT', $precision);
+            }
+
+            $this->precision = $precision;
         }
+    }
+
+    public function __construct(?int $precision = null)
+    {
+        $this->precision = $precision;
     }
 
     public function getPrecision(): ?int

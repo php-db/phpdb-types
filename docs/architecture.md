@@ -62,9 +62,9 @@ Historical names are retained at the root.
 | Raw SQL | `PhpDb\Sql\Expression`, `PhpDb\Sql\Literal` | trusted factories only |
 | Placeholders | `PhpDb\Sql\Argument\Placeholder` | parsed `?` or `:name` marker with no value yet |
 | SQL types | `PhpDb\Sql\TypeInterface`, `PhpDb\Sql\ValueInterface`, `PhpDb\Sql\Type\*`, `PhpDb\Sql\Value\*` | SQL-92 base type vocabulary in core; driver packages add later-edition and vendor types (section 12.11) |
-| Literal nodes | `PhpDb\Sql\Literal\TypedLiteral` | single parser-created typed literal node pairing a `TypeInterface` descriptor with its decoded payload; no runtime string factory |
+| Literal nodes | `PhpDb\Sql\Literal\TypedLiteral` | single parser-created typed literal node wrapping a `ValueInterface` representation that is also its `TypeInterface` descriptor and decoded payload; no runtime string factory |
 | Query builder facade | `PhpDb\Sql\QueryBuilder` | replaces the historical facade; a `Sql` class in the `PhpDb\Sql` namespace is forbidden by the no-repeated-namespace-segment rule |
-| Sort direction enum | `\SortDirection` (global) | built-in PHP 8.6 enum from RFC `enum SortDirection`; php-db supplies a verbatim polyfill for PHP 8.3 to 8.5, deprecated once the minimum PHP version reaches 8.6 |
+| Sort direction enum | `\SortDirection` (global) | built-in PHP 8.6 enum from RFC `enum SortDirection`; php-db supplies a verbatim polyfill for PHP 8.4.1 to 8.5, deprecated once the minimum PHP version reaches 8.6 |
 | DDL | `PhpDb\Sql\Ddl\CreateTable`, `AlterTable`, `DropTable`, `Column\Column`, `Constraint\*` | migrated from phpdb; columns compose a `TypeInterface`, not one column class per SQL type |
 | Platform strategy | `PhpDb\Sql\Platform\PlatformInterface` | new contract replacing the decorator platform |
 | Base platform | `PhpDb\Sql\Platform\AbstractPlatform` | structural SQL renderer; no concrete `Type\*` knowledge; SQL-92 core baseline, later-edition constructs tagged optional |
@@ -94,10 +94,11 @@ compiler, not merely discouraged by convention.
   `PhpDb\Sql\Argument\Literal`: `int`, `bool`, `null`, and validated numeric values. There is no
   runtime string literal factory. Strings supplied at runtime are always `Argument\Value`
   parameters. String and other typed literals authored in trusted SQL text are parser-created
-  `PhpDb\Sql\Literal\TypedLiteral` nodes carrying a `TypeInterface` descriptor and decoded payload;
-  the platform renders string literals by doubling the single quote. Builder code cannot construct
-  a string literal node. `Argument\Literal` produces the same typed literal representation, not a
-  separate literal type vocabulary.
+  `PhpDb\Sql\Literal\TypedLiteral` nodes wrapping a `ValueInterface` representation that is both
+  their `TypeInterface` descriptor and decoded payload; the platform renders string literals by
+  doubling the single quote. Builder code cannot construct a string literal node.
+  `Argument\Literal` produces the same typed literal representation, not a separate literal type
+  vocabulary.
 - **SEC-004:** Identifiers are objects. `Argument\Identifier` holds one unquoted name and the
   platform quotes it by doubling the quote character. Qualified names are built explicitly from
   parts, never by splitting a runtime string. Keyword positions (join type, order direction, nulls
@@ -347,13 +348,47 @@ Each driver package (`phpdb-mysql`, `phpdb-pgsql`, `phpdb-sqlite`) supplies, in 
    factories in `ConfigProvider` under `AdapterInterface::class` and the
    `'platform_factories'` key, mapping driver class to `SqlPlatformFactory` class, for example
    `PhpDb\Mysql\Driver::class => PhpDb\Mysql\Container\SqlPlatformFactory::class` and the PDO
-   driver classes of that package. `PhpDb\Adapter\Platform\PlatformResolver` reads that merged
-   map and resolves a platform for a built driver. Driver packages do not register a global
+   driver classes of that package (`Pdo\Mysql::class` and equivalents).
+   `PhpDb\Adapter\Platform\PlatformResolver` reads that merged map and resolves a platform for a
+   built driver. Driver packages do not register a global
    `PhpDb\Sql\Platform\PlatformInterface::class` alias; named adapters may use different drivers
    or server versions in the same container (section 7).
 
 Driver packages do not define value-quoting methods for the parser path and do not touch raw SQL
 nodes.
+
+### PHP 8.4 PDO driver subclasses
+
+The PHP minimum is 8.4.1, so the PDO driver packages target the platform-specific `Pdo\*`
+subclasses that extend `PDO`: `Pdo\Mysql`, `Pdo\Pgsql`, `Pdo\Sqlite`, and the other `Pdo\*`
+classes shipped for installed extensions.
+
+- `PhpDb\Mysql\Pdo\Connection`, `PhpDb\Pgsql\Pdo\Connection`, and
+  `PhpDb\Sqlite\Pdo\Connection` hold and expose the typed subclass (`Pdo\Mysql`, `Pdo\Pgsql`,
+  `Pdo\Sqlite`) as their connection resource rather than generic `PDO`.
+- Driver factories construct the matching `Pdo\*` subclass directly or through `PDO::connect()`,
+  which returns the driver-specific subclass. Plain `new PDO()` returns generic `PDO` and must
+  not be the construction path when the typed subclass is required.
+- `platform_factories` includes both `PhpDb\<Driver>\Driver` and `Pdo\<Driver>` mappings so
+  platform resolution works when either driver wrapper or PDO connection class is supplied.
+- A `Pdo\*` class exists only when its PDO extension is loaded. Driver factories require the
+  matching `ext-pdo_*` extension and do not reference an unavailable subclass on another PDO
+  path.
+- Driver-specific methods stay in the driver package or typed connection resource, never in
+  `PhpDb\Sql\*` or the shared platform contract:
+  - `Pdo\Mysql`: `getWarningCount()`.
+  - `Pdo\Pgsql`: `copyFromArray()`, `copyFromFile()`, `copyToArray()`, `copyToFile()`,
+    `escapeIdentifier()`, `getNotify()`, `getPid()`, `lobCreate()`, `lobOpen()`, `lobUnlink()`,
+    and `setNoticeCallback()`.
+  - `Pdo\Sqlite`: `createAggregate()`, `createCollation()`, `createFunction()`,
+    `loadExtension()`, `openBlob()`, and `setAuthorizer()`.
+- PgSQL `lobCreate()` and `lobOpen()` and SQLite `openBlob()` are the PDO path for LOB streaming;
+  MySQL `getWarningCount()` and PgSQL notification methods are available to driver metadata and
+  capability code.
+- `Pdo\Pgsql` ships its own SQL query parser covering single-quoted literals, C-style escape
+  strings, dollar-quoted strings, comments, and `??` escaping for the `?` operator. The PDO
+  PgSQL platform must verify placeholder output against that parser, including whether `$1`
+  or `?` is used on the PDO path, before driver tests pass.
 
 ## 7. Named adapters
 
@@ -462,7 +497,8 @@ dialect clauses from the standard nodes.
   the placeholder count equals the parameter count and that the count does not exceed the
   platform `Capabilities::maxParameters()`.
 - Typed literal nodes are a single `PhpDb\Sql\Literal\TypedLiteral` class, not one class per
-  literal kind. The node carries a `TypeInterface` descriptor and its decoded payload. Parser
+  literal kind. The node wraps a typed value representation (`TypeInterface&ValueInterface`), so
+  the value object supplies both the SQL type descriptor and its decoded payload. Parser
   construction is not public: `StatementParser` and `ExpressionParser` create literals from
   trusted SQL text through a parser-only factory. `Argument\Literal` exposes the closed builder
   factories for `int`, `bool`, `null`, and validated numeric values only, and produces the same
@@ -520,7 +556,7 @@ The sort direction type is the global `\SortDirection` enum defined by RFC `enum
 `Ascending` and `Descending`. The AST, parser, and builder use `\SortDirection` directly. Emitters
 map it with `match`: `Ascending` to `ASC` and `Descending` to `DESC`.
 
-For PHP 8.3 through 8.5, phpdb supplies a verbatim polyfill at
+For PHP 8.4.1 through 8.5, phpdb supplies a verbatim polyfill at
 `src/Polyfill/SortDirection.php`, loaded through the composer `files` autoload and guarded by
 `if (! enum_exists('SortDirection')) { enum SortDirection { case Ascending; case Descending; } }`.
 No namespaced duplicate of `SortDirection` is created. When the minimum supported PHP version
@@ -821,12 +857,12 @@ The former open gaps are settled as follows. The normative details are in the re
 - `CompiledStatement::getParameterContainer()` is a positional `PhpDb\Sql\ParameterContainer` of
   `Argument\Value` nodes; placeholder count equals parameter count and is checked against
   `Capabilities::maxParameters()`.
-- `PhpDb\Sql\Literal\TypedLiteral` is the single typed literal node. It holds a `TypeInterface`
-  descriptor and its decoded payload; parser construction is not public and uses a parser-only
-  factory. `Argument\Literal` keeps closed builder factories for `int`, `bool`, `null`, and
-  validated numeric only and produces the same typed literal representation. No runtime string
-  literal factory exists. Platforms render string literals by doubling single quotes; runtime
-  strings stay `Argument\Value` parameters.
+- `PhpDb\Sql\Literal\TypedLiteral` is the single typed literal node. It wraps a typed value
+  representation that is both its `TypeInterface` descriptor and its `ValueInterface` payload;
+  parser construction is not public and uses a parser-only factory. `Argument\Literal` keeps
+  closed builder factories for `int`, `bool`, `null`, and validated numeric only and produces the
+  same typed literal representation. No runtime string literal factory exists. Platforms render
+  string literals by doubling single quotes; runtime strings stay `Argument\Value` parameters.
 - `Argument\Value` holds the runtime value and an optional `TypeInterface` descriptor instance,
   never a `class-string`. There is no `ParameterType` enum and no driver `ParameterTypeMap`; the
   driver consumes the descriptor directly and normalizes scalar values, `BackedEnum` backing
@@ -850,7 +886,7 @@ The former open gaps are settled as follows. The normative details are in the re
   rewriters emit `LIMIT` and `OFFSET` from those nodes.
 - Sort direction uses the built-in global `\SortDirection` enum (RFC `enum SortDirection`,
   PHP 8.6, ext/standard; unbacked cases `Ascending` and `Descending`). phpdb ships a verbatim
-  conditional polyfill for PHP 8.3 to 8.5 loaded by composer `files`; it is deprecated when the
+  conditional polyfill for PHP 8.4.1 to 8.5 loaded by composer `files`; it is deprecated when the
   minimum PHP version reaches 8.6 and removed in the next major. No namespaced duplicate exists.
 
 ### 12.4 Metadata
@@ -929,7 +965,7 @@ The former open gaps are settled as follows. The normative details are in the re
   `ResultSet::buffer()`, `ResultSet::isBuffered()`,
   `RowBufferState`, direct ResultSet `Iterator` methods, and the historical `Sql` facade
   class. `docs/migration.md` records every removal with its replacement before release.
-- Packaging: the 2.0 `php-db/phpdb` package has `PhpDb\` mapped to `src/`, requires PHP 8.3+,
+- Packaging: the 2.0 `php-db/phpdb` package has `PhpDb\` mapped to `src/`, requires PHP 8.4.1+,
   `laminas/laminas-servicemanager`, and `laminas/laminas-stdlib`; it suggests
   `laminas/laminas-hydrator` for `HydratingResultSet` and `laminas/laminas-eventmanager` for
   `EventFeature`. Driver packages require `php-db/phpdb` 2.x. `phpdb-parser` is R&D only and is
@@ -989,19 +1025,78 @@ The former open gaps are settled as follows. The normative details are in the re
   `Character(length, characterSet)`, `Decimal(digits, scale)`, `Floating(precision)`,
   `Time(precision, withTimeZone)`, `Timestamp(precision, withTimeZone)`,
   `Interval(qualifier, leadingPrecision, fractionalPrecision)`, and so on. Construction is
-  standard PHP: public readonly constructors validate attributes (positive lengths, positive
-  decimal digits, `0 <= scale <= digits`, non-negative fractional seconds precision, interval
-  qualifier precision rules). Static named constructors and namespace functions were considered
-  and rejected; property hooks remain an option if the minimum PHP version rises to 8.4.1. A
-  known-type registry is added only if it becomes a must-have, and then as a backed string enum
-  whose case values are the type class names, so `tryFrom()` is the membership check and
-  `cases()` drives exhaustiveness tests.
-- `Type\*` classes are non-final `readonly` classes so a typed-value representation can inherit
-  from the type. `PhpDb\Sql\ValueInterface` at the root is the typed payload contract.
-  `PhpDb\Sql\Value\*` value classes extend the matching `Type\*` descriptor and implement
+  standard PHP: public constructors assign attributes and validate them through property hooks
+  (positive lengths, positive decimal digits, `0 <= scale <= digits`, non-negative fractional
+  seconds precision, interval qualifier precision rules). Static named constructors and
+  namespace functions were considered and rejected. A known-type registry is added only if it
+  becomes a must-have, and then as a backed string enum whose case values are the type class
+  names, so `tryFrom()` is the membership check and `cases()` drives exhaustiveness tests.
+- The PHP minimum is 8.4.1 because constrained attributes use property hooks. `Type\*` and
+  `Value\*` classes are non-final classes and do not use the `readonly` keyword; hooked
+  properties cannot be readonly, and a non-readonly class cannot extend a readonly class.
+  Externally immutable state is expressed with `public protected(set)` properties. Driver
+  subclasses can redeclare and override those hooked properties, which is why the constraint
+  classes remain open. Classes with no downstream validation may be left non-final or closed
+  with `final` later.
+- Validation lives directly in the property `set` hook. There is no `validateLength()` or
+  other validation helper method. An overriding hook replaces the parent hook rather than
+  calling it implicitly, so a driver subclass redeclaring a hooked property must carry the
+  complete range validation inline. For example:
+
+```php
+class Varchar implements TypeInterface
+{
+    public protected(set) int $length {
+        set(int $length) {
+            if (1 > $length) {
+                throw InvalidArgumentException::forInvalidTypeLength('CHARACTER VARYING', $length);
+            }
+
+            $this->length = $length;
+        }
+    }
+
+    public protected(set) ?string $characterSet;
+
+    public function __construct(int $length, ?string $characterSet = null)
+    {
+        $this->length        = $length;
+        $this->characterSet = $characterSet;
+    }
+}
+
+// PhpDb\Mysql\Sql\Type\Varchar
+final class Varchar extends \PhpDb\Sql\Type\Varchar
+{
+    public protected(set) int $length {
+        set(int $length) {
+            if (1 > $length) {
+                throw \PhpDb\Sql\Exception\InvalidArgumentException::forInvalidTypeLength(
+                    'CHARACTER VARYING',
+                    $length,
+                );
+            }
+
+            if (65_535 < $length) {
+                throw \PhpDb\Sql\Exception\InvalidArgumentException::forInvalidTypeLength(
+                    'VARCHAR',
+                    $length,
+                );
+            }
+
+            $this->length = $length;
+        }
+    }
+}
+```
+
+- `PhpDb\Sql\ValueInterface` at the root is the typed payload contract. Value classes are
+  non-final, extend the matching `Type\*` descriptor, inherit `TypeInterface`, and implement
   `ValueInterface`: for example `Value\Varchar extends Type\Varchar implements ValueInterface`,
   and a driver `Value\Boolean extends Type\Boolean implements ValueInterface`. A value class
-  inherits `TypeInterface` from its type parent and adds `getValue()`. `Type\*` remains the bare
+  adds `getValue()`. A driver value subclass may redeclare the `$value` property with a
+  `public protected(set) string $value { set(string $value) { ... } }` hook to validate the
+  payload against inherited attributes such as `$this->length`. `Type\*` remains the bare
   declaration for DDL columns and `CAST` targets; `Value\*` is the typed payload representation.
 - Per-type `Column\*` classes are not part of this layer by default. A DDL column composes a
   name, a `TypeInterface` descriptor, and constraints; grouped column behavior is supplied by
@@ -1020,5 +1115,5 @@ The former open gaps are settled as follows. The normative details are in the re
   classes. Parser resolution of extra type names in DDL and `CAST` requires a driver-supplied
   type-name resolution hook; core resolves the SQL-92 base type grammar.
 - `Psl\Type` is not adopted by this layer: its types validate PHP runtime values and carry no
-  SQL declaration attributes. The PHP minimum stays 8.3 and `CON-004` (no runtime dependency
-  outside PHP core) stands.
+  SQL declaration attributes. The PHP minimum is 8.4.1 for property hooks and `CON-004` (no
+  runtime dependency outside PHP core) stands.

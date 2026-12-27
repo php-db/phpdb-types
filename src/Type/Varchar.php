@@ -13,15 +13,24 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-readonly class Varchar implements TypeInterface
+class Varchar implements TypeInterface
 {
-    public function __construct(
-        private int $length,
-        private ?string $characterSet = null,
-    ) {
-        if (1 > $length) {
-            throw InvalidArgumentException::forInvalidTypeLength('CHARACTER VARYING', $length);
+    public protected(set) int $length {
+        set(int $length) {
+            if (1 > $length) {
+                throw InvalidArgumentException::forInvalidTypeLength('CHARACTER VARYING', $length);
+            }
+
+            $this->length = $length;
         }
+    }
+
+    public protected(set) ?string $characterSet;
+
+    public function __construct(int $length, ?string $characterSet = null)
+    {
+        $this->length       = $length;
+        $this->characterSet = $characterSet;
     }
 
     public function getCharacterSet(): ?string

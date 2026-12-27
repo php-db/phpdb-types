@@ -11,4 +11,4 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-readonly class Integer implements TypeInterface {}
+class Integer implements TypeInterface {}

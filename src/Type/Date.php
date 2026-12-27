@@ -11,4 +11,4 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-readonly class Date implements TypeInterface {}
+class Date implements TypeInterface {}

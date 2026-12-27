@@ -11,4 +11,4 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-readonly class SmallInteger implements TypeInterface {}
+class SmallInteger implements TypeInterface {}

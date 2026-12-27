@@ -28,22 +28,8 @@ use PhpDb\Sql\Predicate\PredicateSet;
 use PhpDb\Sql\Select;
 use PhpDb\Sql\TableIdentifier;
 use PhpDb\Sql\TrustedSql;
-use PhpDb\Sql\Type\Bit;
-use PhpDb\Sql\Type\BitVarying;
-use PhpDb\Sql\Type\Character;
-use PhpDb\Sql\Type\Date;
-use PhpDb\Sql\Type\Decimal;
-use PhpDb\Sql\Type\DoublePrecision;
-use PhpDb\Sql\Type\Floating;
-use PhpDb\Sql\Type\Integer;
-use PhpDb\Sql\Type\Interval;
 use PhpDb\Sql\Type\IntervalQualifier;
-use PhpDb\Sql\Type\Numeric;
-use PhpDb\Sql\Type\Real;
-use PhpDb\Sql\Type\SmallInteger;
-use PhpDb\Sql\Type\Time;
-use PhpDb\Sql\Type\Timestamp;
-use PhpDb\Sql\Type\Varchar;
+use PhpDb\Sql\Value as ValueType;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -156,7 +142,7 @@ final class PlatformTest extends TestCase
 
         $this->platform()->compile(
             Select::create()
-                ->columns([TypedLiteral::fromSql($type, 'value')])
+                ->columns([TypedLiteral::fromSql($type)])
                 ->from('t'),
         );
     }
@@ -231,57 +217,82 @@ final class PlatformTest extends TestCase
         $compiled = $this->platform()->compile(
             Select::create()
                 ->columns([
-                    TypedLiteral::fromSql(new Character(4), 'ABCD'),
-                    TypedLiteral::fromSql(
-                        new Varchar(
-                            length: 7,
-                        ),
-                        "O'Brien",
-                    ),
-                    TypedLiteral::fromSql(new Bit(4), 'A'),
-                    TypedLiteral::fromSql(
-                        new BitVarying(
-                            length: 16,
-                        ),
-                        '1A2F',
-                    ),
-                    TypedLiteral::fromSql(new Numeric(5, 2), '12.50'),
-                    TypedLiteral::fromSql(new Decimal(
+                    TypedLiteral::fromSql(new ValueType\Character(
+                        value: 'ABCD',
+                        length: 4,
+                    )),
+                    TypedLiteral::fromSql(new ValueType\Varchar(
+                        value: "O'Brien",
+                        length: 7,
+                    )),
+                    TypedLiteral::fromSql(new ValueType\Bit(
+                        value: 'A',
+                        length: 4,
+                    )),
+                    TypedLiteral::fromSql(new ValueType\BitVarying(
+                        value: '1A2F',
+                        length: 16,
+                    )),
+                    TypedLiteral::fromSql(new ValueType\Numeric(
+                        value: '12.50',
                         digits: 5,
                         scale: 2,
-                    ), '12.50'),
-                    TypedLiteral::fromSql(new Integer(), '42'),
-                    TypedLiteral::fromSql(new SmallInteger(), '7'),
-                    TypedLiteral::fromSql(new Floating(), '1e3'),
-                    TypedLiteral::fromSql(new Real(), '1.5'),
-                    TypedLiteral::fromSql(new DoublePrecision(), '2.5'),
-                    TypedLiteral::fromSql(null, null),
-                    TypedLiteral::fromSql(new Date(), '2026-12-26'),
-                    TypedLiteral::fromSql(new Time(), '12:30:00'),
-                    TypedLiteral::fromSql(new Time(3, true), '12:30:00.123+00:00'),
-                    TypedLiteral::fromSql(new Timestamp(), '2026-12-26 12:30:00'),
-                    TypedLiteral::fromSql(new Timestamp(6, true), '2026-12-26 12:30:00+00:00'),
-                    TypedLiteral::fromSql(
-                        new Interval(
-                            qualifier: IntervalQualifier::YearToMonth,
-                        ),
-                        '1-2',
-                    ),
-                    TypedLiteral::fromSql(
-                        new Interval(
-                            qualifier: IntervalQualifier::Day,
-                            leadingPrecision: 3,
-                        ),
-                        '90',
-                    ),
-                    TypedLiteral::fromSql(
-                        new Interval(
-                            qualifier: IntervalQualifier::DayToSecond,
-                            leadingPrecision: 2,
-                            fractionalPrecision: 6,
-                        ),
-                        '1 02:03:04.5',
-                    ),
+                    )),
+                    TypedLiteral::fromSql(new ValueType\Decimal(
+                        value: '12.50',
+                        digits: 5,
+                        scale: 2,
+                    )),
+                    TypedLiteral::fromSql(new ValueType\Integer(
+                        value: '42',
+                    )),
+                    TypedLiteral::fromSql(new ValueType\SmallInteger(
+                        value: '7',
+                    )),
+                    TypedLiteral::fromSql(new ValueType\Floating(
+                        value: '1e3',
+                    )),
+                    TypedLiteral::fromSql(new ValueType\Real(
+                        value: '1.5',
+                    )),
+                    TypedLiteral::fromSql(new ValueType\DoublePrecision(
+                        value: '2.5',
+                    )),
+                    TypedLiteral::fromSql(null),
+                    TypedLiteral::fromSql(new ValueType\Date(
+                        value: '2026-12-26',
+                    )),
+                    TypedLiteral::fromSql(new ValueType\Time(
+                        value: '12:30:00',
+                    )),
+                    TypedLiteral::fromSql(new ValueType\Time(
+                        value: '12:30:00.123+00:00',
+                        precision: 3,
+                        withTimeZone: true,
+                    )),
+                    TypedLiteral::fromSql(new ValueType\Timestamp(
+                        value: '2026-12-26 12:30:00',
+                    )),
+                    TypedLiteral::fromSql(new ValueType\Timestamp(
+                        value: '2026-12-26 12:30:00+00:00',
+                        precision: 6,
+                        withTimeZone: true,
+                    )),
+                    TypedLiteral::fromSql(new ValueType\Interval(
+                        value: '1-2',
+                        qualifier: IntervalQualifier::YearToMonth,
+                    )),
+                    TypedLiteral::fromSql(new ValueType\Interval(
+                        value: '90',
+                        qualifier: IntervalQualifier::Day,
+                        leadingPrecision: 3,
+                    )),
+                    TypedLiteral::fromSql(new ValueType\Interval(
+                        value: '1 02:03:04.5',
+                        qualifier: IntervalQualifier::DayToSecond,
+                        leadingPrecision: 2,
+                        fractionalPrecision: 6,
+                    )),
                 ])
                 ->from('t'),
         );

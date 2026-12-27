@@ -2,7 +2,7 @@
 goal: Prove the phpdb-parser design viable as R&D in this repository, then migrate the proven SQL:2023 parser, AST, and platform compilation layer into php-db/phpdb branch 2.0.x with history preserved
 version: 1.0
 date_created: 2026-12-26
-last_updated: 2026-12-26
+last_updated: 2026-12-27
 owner: php-db
 status: 'Planned'
 tags: [architecture, feature, parser, sql, security]
@@ -33,7 +33,7 @@ to that document.
 ## 1. Requirements & Constraints
 
 - **REQ-001**: The working R&D package is `php-db/phpdb-parser`, PSR-4 root namespace `PhpDb\Sql\`,
-  requiring PHP `~8.3.0 || ~8.4.0 || ~8.5.0 || ~8.6.0`. The final 2.0 delivery is the single `php-db/phpdb`
+  requiring PHP `~8.4.1 || ~8.5.0 || ~8.6.0`. The final 2.0 delivery is the single `php-db/phpdb`
   package on branch `2.0.x`, with `PhpDb\` mapped to `src/`; `phpdb-parser` is not published.
 - **REQ-002**: The package owns the migrated `PhpDb\Sql\*` classes (`Select`, `Insert`, `Update`,
   `Delete`, `Combine`, `Expression`, `Literal`, `TableIdentifier`, `Argument\*`, `Predicate\*`,
@@ -54,7 +54,8 @@ to that document.
   `PhpDb\<Driver>\Container\SqlPlatformFactory` registered in `PhpDb\<Driver>\ConfigProvider` so
   phpdb resolves a platform per adapter. Driver platforms extend the concrete core `Platform`
   and own their type names, typed literal syntax, and rendering for their own `Type\*` classes.
-  Driver packages do not register a global `PhpDb\Sql\Platform\PlatformInterface::class` alias.
+  PDO connections use the PHP 8.4 platform-specific `Pdo\*` subclasses per REQ-030. Driver
+  packages do not register a global `PhpDb\Sql\Platform\PlatformInterface::class` alias.
   Shared contracts and SQL-92 base types live only in `PhpDb\Sql\*`.
 - **REQ-006**: During R&D the package has no runtime dependency on `php-db/phpdb` or on any driver
   package. It is a standalone viability prototype; final package layout and integration are
@@ -130,8 +131,8 @@ to that document.
   `class-string`. Mixing positional and named markers throws `ParseException`; missing or extra
   bindings throw `InvalidArgumentException::forParameterBinding()`; repeated names emit one
   parameter per occurrence. `PhpDb\Sql\Literal\TypedLiteral` is the single parser-created typed
-  literal node, holding a `TypeInterface` descriptor and decoded payload; parser construction is
-  not public. `Argument\Literal` exposes closed `int`, `bool`, `null`, and validated numeric
+  literal node, wrapping a `(TypeInterface&ValueInterface)` value representation that supplies
+  both its SQL type descriptor and decoded payload; parser construction is not public. `Argument\Literal` exposes closed `int`, `bool`, `null`, and validated numeric
   factories only and produces the same typed literal representation. String literals render by
   quote doubling and runtime strings remain parameters. Drivers consume the `TypeInterface`
   descriptor directly; there is no `ParameterType` enum and no `ParameterTypeMap`. Drivers bind
@@ -169,7 +170,7 @@ to that document.
   Keywords use a reserved and non-reserved table; identifiers preserve spelling and quoted flag
   and are not case-folded or length-limited; three-part qualified names use explicit parts.
 - **REQ-024**: The 2.0 delivery is the single `php-db/phpdb` package on branch `2.0.x` with
-  `PhpDb\` mapped to `src/`; require PHP 8.3+, `laminas/laminas-servicemanager`, and
+  `PhpDb\` mapped to `src/`; require PHP 8.4.1+, `laminas/laminas-servicemanager`, and
   `laminas/laminas-stdlib`; suggest `laminas/laminas-hydrator` for `HydratingResultSet` and
   `laminas/laminas-eventmanager` for `EventFeature`. Driver packages require `php-db/phpdb` 2.x.
   `phpdb-parser` is R&D only and is not published.
@@ -185,7 +186,7 @@ to that document.
   list from `docs/architecture.md` section 12.9 with replacements before release.
 - **REQ-027**: Sort direction uses the built-in global `\SortDirection` enum from RFC
   `enum SortDirection` (PHP 8.6, ext/standard, Implemented): unbacked cases `Ascending` and
-  `Descending`. For PHP 8.3 through 8.5 ship a verbatim conditional polyfill at
+  `Descending`. For PHP 8.4.1 through 8.5 ship a verbatim conditional polyfill at
   `src/Polyfill/SortDirection.php` loaded through composer `files` autoload. No namespaced
   duplicate exists. Deprecate the php-db polyfill when the minimum PHP version reaches 8.6 and
   remove it in the next major release.
@@ -210,16 +211,36 @@ to that document.
   `Json`, `BigInteger`, large objects, binary types, and vendor types) live in driver packages as
   `PhpDb\<Driver>\Sql\Type\*` implementing `TypeInterface`; SQL-92 has no BOOLEAN data type and
   uses BIT and BIT VARYING rather than BINARY and BINARY VARYING. Descriptors carry declaration
-  attributes and use standard public readonly constructors with validation; no static factories,
-  namespace functions, or registry unless a registry becomes a must-have, in which case it is a
-  backed string enum whose case values are the type class names. `Type\*` classes are non-final
-  readonly so `PhpDb\Sql\Value\*` value classes can extend the matching type and implement
-  `PhpDb\Sql\ValueInterface`, inheriting `TypeInterface` from the type parent. DDL columns
-  compose a name, a `TypeInterface`, and constraints rather than one `Column\*` class per type;
+  attributes. The PHP minimum is 8.4.1 and constrained attributes use property hooks: properties
+  are `public protected(set)` and validation lives directly in the `set` hook. `Type\*` and
+  `Value\*` classes are non-final and not `readonly` because hooked properties cannot be readonly
+  and a non-readonly class cannot extend a readonly class; external immutability comes from
+  `protected(set)`. `PhpDb\Sql\Value\*` value classes extend the matching type, inherit
+  `TypeInterface`, implement `PhpDb\Sql\ValueInterface`, and add `getValue()`; driver value
+  subclasses may redeclare the payload property with a `set` hook that validates against inherited
+  attributes. No static factories, namespace functions, or registry unless a registry becomes a
+  must-have, in which case it is a backed string enum whose case values are the type class names.
+  DDL columns compose a name, a `TypeInterface`, and constraints rather than one `Column\*` per type;
   grouped column behavior uses traits where needed. `Argument\Value` carries an optional
   `TypeInterface` instance, never a class-string. `ParameterType` and `ParameterTypeMap` are
   removed; drivers read the descriptor directly and normalize PHP values. `Psl\Type` is not
   adopted by this layer and `CON-004` stands.
+- **REQ-030**: PHP 8.4.1 ships platform-specific `Pdo\*` subclasses extending `PDO`, including
+  `Pdo\Mysql`, `Pdo\Pgsql`, and `Pdo\Sqlite`. Driver packages use the typed PDO subclass as the
+  connection resource (`PhpDb\Mysql\Pdo\Connection` holds `Pdo\Mysql`, `PhpDb\Pgsql\Pdo\Connection`
+  holds `Pdo\Pgsql`, `PhpDb\Sqlite\Pdo\Connection` holds `Pdo\Sqlite`). Driver factories construct
+  the subclass directly or through `PDO::connect()` (which returns the driver-specific subclass;
+  plain `new PDO()` returns generic `PDO`) and require the matching `ext-pdo_*` extension.
+  `platform_factories` maps both `PhpDb\<Driver>\Driver` and the matching `Pdo\*` class.
+  Driver-specific methods stay in the driver package or typed connection resource, never in
+  `PhpDb\Sql\*` or the shared platform contract: `Pdo\Mysql` exposes `getWarningCount()`;
+  `Pdo\Pgsql` exposes `copyFromArray()`, `copyFromFile()`, `copyToArray()`, `copyToFile()`,
+  `escapeIdentifier()`, `getNotify()`, `getPid()`, `lobCreate()`, `lobOpen()`, `lobUnlink()`,
+  and `setNoticeCallback()`; `Pdo\Sqlite` exposes `createAggregate()`, `createCollation()`,
+  `createFunction()`, `loadExtension()`, `openBlob()`, and `setAuthorizer()`. PgSQL `lobCreate()`
+  and `lobOpen()` and SQLite `openBlob()` are the PDO path for LOB streaming. `Pdo\Pgsql` has its
+  own SQL query parser covering dollar-quoted strings, comments, and `??` escaping for the `?`
+  operator; verify PDO PgSQL placeholder output (`$1` versus `?`) against it.
 - **SEC-001**: No public or protected method on parser or platform classes accepts a PHP value and
   returns SQL text. `quoteValue()` and `quoteTrustedValue()` have no counterpart in the new line.
 - **SEC-002**: Every runtime value is an `Argument\Value` node. The emitter writes a placeholder
@@ -269,6 +290,91 @@ to that document.
   expression parsing.
 - **PAT-004**: ResultSet iteration uses PHP generators behind `IteratorAggregate` and stores no
   rows; buffering is delegated to `ResultInterface` and the native driver extension.
+- **PAT-005**: Type and value constraints use PHP 8.4 property hooks. Validation lives directly
+  in the `set` hook; there is no `validateLength()` or any other validation helper method.
+  Properties use `public protected(set)` so external code cannot write them while driver
+  subclasses can redeclare the hooked property. An overridden hook replaces the parent hook, so
+  a driver subclass carries the complete range validation inline. `Type\*` and `Value\*` classes
+  are non-final and not `readonly`; classes with no downstream validation may be marked `final`
+  later. This exact shape must not drift:
+
+  ```php
+  class Varchar implements TypeInterface
+  {
+      public protected(set) int $length {
+          set(int $length) {
+              if (1 > $length) {
+                  throw InvalidArgumentException::forInvalidTypeLength('CHARACTER VARYING', $length);
+              }
+
+              $this->length = $length;
+          }
+      }
+
+      public protected(set) ?string $characterSet;
+
+      public function __construct(int $length, ?string $characterSet = null)
+      {
+          $this->length        = $length;
+          $this->characterSet = $characterSet;
+      }
+  }
+
+  // PhpDb\Mysql\Sql\Type\Varchar
+  final class Varchar extends \PhpDb\Sql\Type\Varchar
+  {
+      public protected(set) int $length {
+          set(int $length) {
+              if (1 > $length) {
+                  throw \PhpDb\Sql\Exception\InvalidArgumentException::forInvalidTypeLength(
+                      'CHARACTER VARYING',
+                      $length,
+                  );
+              }
+
+              if (65_535 < $length) {
+                  throw \PhpDb\Sql\Exception\InvalidArgumentException::forInvalidTypeLength(
+                      'VARCHAR',
+                      $length,
+                  );
+              }
+
+              $this->length = $length;
+          }
+      }
+  }
+  ```
+
+  The same pattern applies to value payloads. The core value keeps a plain `public protected(set)`
+  payload property, and a driver value subclass redeclares it with a hook that validates against
+  inherited type attributes:
+
+  ```php
+  class Varchar extends \PhpDb\Sql\Type\Varchar implements ValueInterface
+  {
+      public protected(set) string $value;
+
+      public function __construct(string $value, int $length, ?string $characterSet = null)
+      {
+          parent::__construct($length, $characterSet);
+          $this->value = $value;
+      }
+  }
+
+  // PhpDb\Mysql\Sql\Value\Varchar
+  final class Varchar extends \PhpDb\Sql\Value\Varchar
+  {
+      public protected(set) string $value {
+          set(string $value) {
+              if (strlen($value) > $this->length) {
+                  throw new InvalidArgumentException('value exceeds the column length');
+              }
+
+              $this->value = $value;
+          }
+      }
+  }
+  ```
 
 ## 2. Implementation Steps
 
@@ -279,8 +385,8 @@ to that document.
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
-| TASK-001 | Create `composer.json`: name `php-db/phpdb-parser`, description "SQL:2023 parser and platform compilation layer for php-db", license BSD-3-Clause, PHP `~8.3.0 \|\| ~8.4.0 \|\| ~8.5.0 \|\| ~8.6.0`, PSR-4 `PhpDb\\Sql\\` -> `src/`, `autoload.files` including `src/Polyfill/SortDirection.php`, autoload-dev `PhpDbTest\\Sql\\` -> `test/unit/`, and scripts `check`, `cs-check`, `cs-fix`, `static-analysis`, `test`, `test-coverage`, `mutation-test`. Install the dev dependencies with `composer require --dev phpunit/phpunit infection/infection php-db/phpdb-qa-tools:0.1.x-dev`, so `php-db/phpdb-qa-tools` appears in `require-dev` as a development-only dependency matching sibling php-db packages. | ✅ | 2026-12-26 |
-| TASK-002 | Create tooling files: `mago.toml` extending `vendor/php-db/phpdb-qa-tools/mago.toml` with `php-version = "8.3.0"` and source paths `src`, `test`; `phpunit.xml.dist` based on `vendor/php-db/phpdb-qa-tools/templates/phpunit.xml.dist` with unit test suites over `./test/unit` and `./test/security`, strict output/deprecation flags, and `cacheDirectory=".phpunit.cache"`; `infection.json5.dist` targeting `src` with Mago as `staticAnalysisTool`; `.gitattributes` export-ignore entries; and `.github/workflows/continuous-integration.yml` as a thin caller workflow with one `qa` job invoking `php-db/phpdb-qa-tools/.github/workflows/continuous-integration.yml@0.1.x` with `secrets: inherit`, `php-versions: '["8.3", "8.4", "8.5"]'`, `coverage-php-version: "8.5"`, `enable-codecov: true`, and `enable-infection: true`. Do not define repo-local CI jobs, standalone Mago invocations, or Mago version pins; the Mago version and all CI behavior are owned by `phpdb-qa-tools` (CON-007). | ✅ | 2026-12-26 |
+| TASK-001 | Create `composer.json`: name `php-db/phpdb-parser`, description "SQL:2023 parser and platform compilation layer for php-db", license BSD-3-Clause, PHP `~8.4.1 \|\| ~8.5.0 \|\| ~8.6.0` with Composer platform override `8.4.99`, PSR-4 `PhpDb\\Sql\\` -> `src/`, `autoload.files` including `src/Polyfill/SortDirection.php`, autoload-dev `PhpDbTest\\Sql\\` -> `test/unit/`, and scripts `check`, `cs-check`, `cs-fix`, `static-analysis`, `test`, `test-coverage`, `mutation-test`. Install the dev dependencies with `composer require --dev phpunit/phpunit infection/infection php-db/phpdb-qa-tools:0.1.x-dev`, so `php-db/phpdb-qa-tools` appears in `require-dev` as a development-only dependency matching sibling php-db packages. | ✅ | 2026-12-27 |
+| TASK-002 | Create tooling files: `mago.toml` extending `vendor/php-db/phpdb-qa-tools/mago.toml` with `php-version = "8.4.1"` and source paths `src`, `test`; `phpunit.xml.dist` based on `vendor/php-db/phpdb-qa-tools/templates/phpunit.xml.dist` with unit test suites over `./test/unit` and `./test/security`, strict output/deprecation flags, and `cacheDirectory=".phpunit.cache"`; `infection.json5.dist` targeting `src` with Mago as `staticAnalysisTool`; `.gitattributes` export-ignore entries; and `.github/workflows/continuous-integration.yml` as a thin caller workflow with one `qa` job invoking `php-db/phpdb-qa-tools/.github/workflows/continuous-integration.yml@0.1.x` with `secrets: inherit`, `php-versions: '["8.4", "8.5"]'`, `coverage-php-version: "8.5"`, `enable-codecov: true`, and `enable-infection: true`. Do not define repo-local CI jobs, standalone Mago invocations, or Mago version pins; the Mago version and all CI behavior are owned by `phpdb-qa-tools` (CON-007). | ✅ | 2026-12-27 |
 | TASK-003 | Create `src/Exception/ExceptionInterface.php`, `src/Exception/RuntimeException.php`, `src/Exception/InvalidArgumentException.php`, and `src/Exception/UnsupportedFeatureException.php`. Implement named constructors `forUnsupportedFeature(SqlFeature $feature, ?SourceSpan $span, ?string $platformName = null)`, `forInvalidPlacement(string $position, string $nodeClass, ?SourceSpan $span = null)`, and `forPlaceholderCountMismatch(int $emitted, int $collected)`. | ✅ | 2026-12-26 |
 | TASK-004 | Create `src/SourceSpan.php` with readonly `startLine`, `startColumn`, `endLine`, `endColumn`, and `src/Platform/ServerVersion.php` parsing `major.minor.patch` with named constructor `fromString(string $version)`. Create `src/Polyfill/SortDirection.php` with the verbatim global conditional polyfill (`if (! enum_exists('SortDirection')) { enum SortDirection { case Ascending; case Descending; } }`) for PHP below 8.6, loaded by composer `files`, and note the deprecation trigger when the minimum PHP version reaches 8.6. Add unit tests in `test/unit/SourceSpanTest.php`, `test/unit/Platform/ServerVersionTest.php`, and `test/unit/Polyfill/SortDirectionTest.php` asserting both cases exist and no namespaced duplicate exists. | ✅ | 2026-12-26 |
 | TASK-005 | Create `src/Platform/SqlFeature.php` as a string-backed enum with `CORE` for SQL-92 mandatory constructs, cases for SQL:2023 ids `F292`, `F868`, `T054`, `T055`, `T056`, `T081`, `T133`, `T626`, `T662`, `T801`, `T802`, `T803`, `T811` to `T814`, `T860` to `T864`, `T879` to `T882`, plus `MERGE` and `PROPERTY_GRAPH`, and baseline feature cases for CTEs, recursive CTEs, windows, `FILTER`, grouping sets, `IS DISTINCT FROM`, `LATERAL`, `FETCH ... WITH TIES`, and every other optional AST construct in section 8. Create `src/Platform/Capabilities.php` with readonly `supports(SqlFeature $feature): bool` and `maxParameters(): int` over an explicit feature list and limit. | ✅ | 2026-12-26 |
@@ -295,10 +401,11 @@ to that document.
 |------|-------------|-----------|------|
 | TASK-007 | Create `src/Argument/Identifier.php` holding one unquoted name with `getName(): string`, `src/Argument/QualifiedIdentifier.php` constructed only from an explicit list of `Identifier` parts with `getParts(): array`, and a transitional `src/TableIdentifier.php` supporting schema, table, prefix, and separator through explicit constructors, with the accessors required by the `SchemaFactory` contract migrating into php-db (`getTable()`, `getSchema()`, `getPrefix()`, `getSeparator()`, `getUnprefixedTable()`, `getTableAndSchema()`, `SEPARATOR`). Type-hint a schema-aware table identifier contract at AST, `QueryBuilder`, and gateway boundaries; `TableIdentifier` is the R&D implementation and may be replaced by the schema-aware identifier delivered with the phpdb-owned `SchemaInterface`/`SchemaFactory`. Parsing dotted strings is not provided on any identifier class. | ✅ | 2026-12-26 |
 | TASK-008 | Create `src/Argument/Value.php` as the parameter node holding `mixed $value` and an optional `TypeInterface` descriptor instance, never a `class-string`. The `ParameterType` enum and `ParameterTypeMap` are removed; SQL types come from `TypeInterface` and `Type\*` (TASK-050). Add unit tests confirming arbitrary strings, objects, and SQL fragments remain encapsulated and expose no SQL string, that a `TypeInterface` descriptor instance is retained, and that the descriptor is preserved through compilation. | ✅ | 2026-12-26 |
-| TASK-009 | Create `src/Argument/Literal.php` with closed named constructors `fromInt(int $value)`, `fromBool(bool $value)`, `fromNull()`, and `fromValidatedNumeric(string $digits)` accepting only `/^[+-]?[0-9]+(\.[0-9]+)?$/`; no string factory exists. Create `src/Literal/TypedLiteral.php` carrying a `TypeInterface` descriptor and decoded payload, with non-public constructor and parser-only factory; `Argument\Literal` produces this same typed literal representation. String literals render by doubling the single quote. Add `test/unit/Argument/LiteralTest.php` and `test/unit/Literal/LiteralTest.php` covering closed factories, rejection of string input to `Argument\Literal`, invalid numeric text, descriptor and payload validation, quote doubling, and non-public constructors. | | |
+| TASK-009 | Create `src/Argument/Literal.php` with closed named constructors `fromInt(int $value)`, `fromBool(bool $value)`, `fromNull()`, and `fromValidatedNumeric(string $digits)` accepting only `/^[+-]?[0-9]+(\.[0-9]+)?$/`; no string factory exists. Create `src/Literal/TypedLiteral.php` wrapping a `(TypeInterface&ValueInterface)` value representation that supplies both descriptor and payload, with non-public constructor and parser-only factory; `Argument\Literal` produces this same typed literal representation. String literals render by doubling the single quote. Add `test/unit/Argument/LiteralTest.php` and `test/unit/Literal/LiteralTest.php` covering closed factories, rejection of string input to `Argument\Literal`, invalid numeric text, descriptor and payload validation, quote doubling, and non-public constructors. | | |
 | TASK-010 | Create `src/Expression.php` and `src/Literal.php` as the raw-SQL nodes with private constructors and static factories restricted to `src/TrustedSql.php` (`TrustedSql::expression(string $sql): Expression`, `TrustedSql::literal(string $sql): Literal`). Mark construction factories `@internal`. The Mago guard rules that forbid construction outside the allowlist are tracked by TASK-035. | ✅ | 2026-12-26 |
 | TASK-011 | Add `test/unit/Argument/IdentifierTest.php` proving quote characters, dots, and whitespace remain part of one identifier name and are not split or interpreted before platform quoting. Add `src/Argument/Placeholder.php` with named constructors `positional(int $ordinal)` and `named(string $name)` plus accessors and placeholder style validation; add `test/unit/Argument/PlaceholderTest.php`. | ✅ | 2026-12-26 |
-| TASK-050 | Create `src/TypeInterface.php` at the root as the standalone SQL type contract, `src/ValueInterface.php` at the root as the typed payload contract, and the SQL-92-only `src/Type/*.php` descriptors for the 15 clause 4.1 base types: `Character`, `Varchar`, `Bit`, `BitVarying`, `Numeric`, `Decimal`, `Integer`, `SmallInteger`, `Floating`, `Real`, `DoublePrecision`, `Date`, `Time`, `Timestamp`, and `Interval` with `IntervalQualifier`. `CHARACTER SET` (including NATIONAL CHARACTER and NATIONAL CHARACTER VARYING syntax) is an attribute of `Character` and `Varchar`; `WITH TIME ZONE` is an attribute of `Time` and `Timestamp`; no separate national or time zone type classes exist. Remove the non-SQL-92 descriptors (`Boolean`, large objects, binary types, `BigInteger`, `Json`); driver packages carry those. Constructors are public and validate declaration attributes: positive lengths, positive decimal digits, scale within digits, non-negative fractional seconds precision, and interval qualifier precision rules. `Type\*` classes are non-final `readonly`; matching `src/Value/*.php` classes extend them and implement `ValueInterface`, inheriting `TypeInterface` and adding `getValue()`. Add `test/unit/Type/TypeVocabularyTest.php` and `test/unit/Type/IntervalQualifierTest.php` asserting the SQL-92 base vocabulary, inheritance, value interfaces, and validation rules. No static factories, namespace functions, or registry unless a registry becomes a must-have; then it is a backed string enum with class-string case values. | | |
+| TASK-050 | Create `src/TypeInterface.php` at the root as the standalone SQL type contract, `src/ValueInterface.php` at the root as the typed payload contract, and the SQL-92-only `src/Type/*.php` descriptors for the 15 clause 4.1 base types: `Character`, `Varchar`, `Bit`, `BitVarying`, `Numeric`, `Decimal`, `Integer`, `SmallInteger`, `Floating`, `Real`, `DoublePrecision`, `Date`, `Time`, `Timestamp`, and `Interval` with `IntervalQualifier`. `CHARACTER SET` (including NATIONAL CHARACTER and NATIONAL CHARACTER VARYING syntax) is an attribute of `Character` and `Varchar`; `WITH TIME ZONE` is an attribute of `Time` and `Timestamp`; no separate national or time zone type classes exist. Remove the non-SQL-92 descriptors (`Boolean`, large objects, binary types, `BigInteger`, `Json`); driver packages carry those. Constrained attributes are `public protected(set)` properties with validation directly in the `set` hook (PAT-005); there is no validation helper method. `Type\*` and `Value\*` classes are non-final and not `readonly`; matching `src/Value/*.php` classes extend the types and implement `ValueInterface`, inheriting `TypeInterface` and adding `getValue()`. Add `test/unit/Type/TypeVocabularyTest.php` and `test/unit/Type/IntervalQualifierTest.php` asserting the SQL-92 base vocabulary, inheritance, value interfaces, hook validation, and invalid attributes. Add `test/unit/Value/ValueTypesTest.php` and `test/unit/Value/ValueHookTest.php` covering every core `Value\*` class, `protected(set)` immutability, and subclass hook validation. No static factories, namespace functions, or registry unless a registry becomes a must-have; then it is a backed string enum with class-string case values. | ✅ | 2026-12-27 |
+| TASK-051 | Raise the PHP minimum to 8.4.1 across `composer.json` and the lock file, `mago.toml`, CI matrix, README, architecture, and plan. Convert `Type\*` and `Value\*` constraint properties to `public protected(set)` property hooks with validation directly in the `set` hook (PAT-005), remove `readonly` and `final` from the extensible Type and Value classes, and add tests proving external `protected(set)` immutability and driver-style subclass hook overrides. | ✅ | 2026-12-27 |
 
 ### Implementation Phase 3
 
@@ -349,10 +456,11 @@ to that document.
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
-| TASK-029 | In `phpdb-mysql`, which owns `PhpDb\Mysql\*`, create `PhpDb\Mysql\Sql\Platform` extending `PhpDb\Sql\Platform\Platform` with backtick identifier quoting, `?` placeholders, `CONCAT(...)` concatenation, typed literal syntax, MySQL type spellings, and MySQL function names. Add MySQL `PhpDb\Mysql\Sql\Type\*` and matching `Value\*` classes for later-edition and vendor types, rendered by this platform. Create `PhpDb\Mysql\Sql\Capabilities` with `forVersion()` and `forConnection(DriverInterface $driver, ServerVersion $version)`, handling MySQL and MariaDB flavor from the version string, `maxParameters()` 65535, `PhpDb\Mysql\Sql\Rewriter\FetchFirstToLimit`, `PhpDb\Mysql\Sql\Rewriter\OffsetWithoutLimit`, and `PhpDb\Mysql\Container\SqlPlatformFactory`; register `platform_factories` mappings for `PhpDb\Mysql\Driver` and PDO driver classes in `PhpDb\Mysql\ConfigProvider` under `AdapterInterface::class` (no `PlatformInterface::class` alias). Do not add `ParameterTypeMap`; binding consumes each `Argument\Value` and its `TypeInterface` descriptor directly. | | |
-| TASK-030 | In `phpdb-pgsql`, which owns `PhpDb\Pgsql\*`, create `PhpDb\Pgsql\Sql\Platform` extending the core `Platform` with double-quote identifier quoting, `$1` placeholder output, typed literal syntax, PostgreSQL type spellings, and PostgreSQL function names; add PostgreSQL `Type\*` and `Value\*` classes rendered by this platform; `PhpDb\Pgsql\Sql\Capabilities` with `forVersion()` and `forConnection()` reflecting `NULLS NOT DISTINCT` from 15, `ANY_VALUE` and underscore literals from 16, and `maxParameters()` 65535; and `PhpDb\Pgsql\Container\SqlPlatformFactory` registered in `PhpDb\Pgsql\ConfigProvider` `platform_factories` for per-adapter resolution. | | |
-| TASK-031 | In `phpdb-sqlite`, which owns `PhpDb\Sqlite\*`, create `PhpDb\Sqlite\Sql\Platform` extending the core `Platform` with double-quote identifier quoting, `?` placeholders, typed literal syntax, SQLite type affinity mapping, and SQLite function names; add SQLite `Type\*` and `Value\*` classes rendered by this platform; `PhpDb\Sqlite\Sql\Capabilities` with `forVersion()` and `forConnection()` reflecting the SQLite column of the research matrix, compile options, and `SQLITE_MAX_VARIABLE_NUMBER` / `maxParameters()`; and `PhpDb\Sqlite\Container\SqlPlatformFactory` registered in `PhpDb\Sqlite\ConfigProvider` `platform_factories` for per-adapter resolution. | | |
-| TASK-032 | Add per-driver unit tests in each driver package under `test/unit/Sql/PlatformTest.php`, `test/unit/Sql/CapabilitiesTest.php`, `test/unit/Sql/RewriterTest.php`, and `test/unit/Container/SqlPlatformFactoryTest.php` asserting the factory builds a platform for a driver instance, `ServerVersion`, connection capabilities, explicit `server_version` and `capabilities` overrides, MariaDB flavor handling, and rendering of driver `Type\*` and `Value\*` classes. Add a shared data provider in phpdb-parser `test/unit/Platform/CapabilityMatrixTest.php` asserting the Feature x Platform expectations from the research matrix, including MariaDB where applicable. | | |
+| TASK-029 | In `phpdb-mysql`, which owns `PhpDb\Mysql\*`, create `PhpDb\Mysql\Sql\Platform` extending `PhpDb\Sql\Platform\Platform` with backtick identifier quoting, `?` placeholders, `CONCAT(...)` concatenation, typed literal syntax, MySQL type spellings, and MySQL function names. Add MySQL `PhpDb\Mysql\Sql\Type\*` and matching `Value\*` classes for later-edition and vendor types, rendered by this platform. Create `PhpDb\Mysql\Pdo\Connection` holding the typed `Pdo\Mysql` resource (REQ-030), and a MySQL factory that constructs `Pdo\Mysql` directly or via `PDO::connect()`. Create `PhpDb\Mysql\Sql\Capabilities` with `forVersion()` and `forConnection(DriverInterface $driver, ServerVersion $version)`, handling MySQL and MariaDB flavor from the version string, `maxParameters()` 65535, `PhpDb\Mysql\Sql\Rewriter\FetchFirstToLimit`, `PhpDb\Mysql\Sql\Rewriter\OffsetWithoutLimit`, and `PhpDb\Mysql\Container\SqlPlatformFactory`; register `platform_factories` mappings for `PhpDb\Mysql\Driver` and `Pdo\Mysql` in `PhpDb\Mysql\ConfigProvider` under `AdapterInterface::class` (no `PlatformInterface::class` alias). Do not add `ParameterTypeMap`; binding consumes each `Argument\Value` and its `TypeInterface` descriptor directly. | | |
+| TASK-030 | In `phpdb-pgsql`, which owns `PhpDb\Pgsql\*`, create `PhpDb\Pgsql\Sql\Platform` extending the core `Platform` with double-quote identifier quoting, `$1` placeholder output, typed literal syntax, PostgreSQL type spellings, and PostgreSQL function names; add PostgreSQL `Type\*` and `Value\*` classes rendered by this platform. Create `PhpDb\Pgsql\Pdo\Connection` holding the typed `Pdo\Pgsql` resource (REQ-030), expose PgSQL driver-specific PDO methods only through the driver package, and verify `$1` versus `?` placeholder behavior against the `Pdo\Pgsql` query parser. Create `PhpDb\Pgsql\Sql\Capabilities` with `forVersion()` and `forConnection()` reflecting `NULLS NOT DISTINCT` from 15, `ANY_VALUE` and underscore literals from 16, and `maxParameters()` 65535; and `PhpDb\Pgsql\Container\SqlPlatformFactory` registered in `PhpDb\Pgsql\ConfigProvider` `platform_factories` for per-adapter resolution including `Pdo\Pgsql`. | | |
+| TASK-031 | In `phpdb-sqlite`, which owns `PhpDb\Sqlite\*`, create `PhpDb\Sqlite\Sql\Platform` extending the core `Platform` with double-quote identifier quoting, `?` placeholders, typed literal syntax, SQLite type affinity mapping, and SQLite function names; add SQLite `Type\*` and `Value\*` classes rendered by this platform. Create `PhpDb\Sqlite\Pdo\Connection` holding the typed `Pdo\Sqlite` resource (REQ-030), with SQLite driver-specific PDO methods exposed only through the driver package. Create `PhpDb\Sqlite\Sql\Capabilities` with `forVersion()` and `forConnection()` reflecting the SQLite column of the research matrix, compile options, and `SQLITE_MAX_VARIABLE_NUMBER` / `maxParameters()`; and `PhpDb\Sqlite\Container\SqlPlatformFactory` registered in `PhpDb\Sqlite\ConfigProvider` `platform_factories` for per-adapter resolution including `Pdo\Sqlite`. | | |
+| TASK-032 | Add per-driver unit tests in each driver package under `test/unit/Sql/PlatformTest.php`, `test/unit/Sql/CapabilitiesTest.php`, `test/unit/Sql/RewriterTest.php`, and `test/unit/Container/SqlPlatformFactoryTest.php` asserting the factory builds a platform for a driver instance, `ServerVersion`, connection capabilities, explicit `server_version` and `capabilities` overrides, MariaDB flavor handling, rendering of driver `Type\*` and `Value\*` classes, and typed `Pdo\*` connection resources. Add a shared data provider in phpdb-parser `test/unit/Platform/CapabilityMatrixTest.php` asserting the Feature x Platform expectations from the research matrix, including MariaDB where applicable. | | |
+| TASK-052 | Across the three driver packages, implement REQ-030: typed `Pdo\Mysql`, `Pdo\Pgsql`, and `Pdo\Sqlite` connection resources and factories, `platform_factories` mappings for both phpdb driver and `Pdo\*` classes, extension availability checks, and tests for direct construction and `PDO::connect()` construction. Expose driver-specific PDO methods only through driver package APIs and verify PDO PgSQL placeholder handling against `Pdo\Pgsql`. | | |
 
 ### Implementation Phase 7
 
@@ -364,7 +472,7 @@ to that document.
 | TASK-033 | Create `test/security/InjectionPayloadCorpusTest.php` and `test/security/InjectionPayloadCorpus.php`. Payloads include single and double quotes, backslash, null byte, line comment, block comment, semicolon, UNION SELECT fragment, and closing parentheses. For every builder value position and every platform, assert the emitted SQL string is byte-identical regardless of payload and the payload appears only in `CompiledStatement::getParameterContainer()`. | | |
 | TASK-034 | Create `test/security/IdentifierQuotingTest.php` feeding adversarial identifier names to each platform and asserting quote-character doubling and no structural change. Create `test/security/PlaceholderInvariantTest.php` asserting every emitted placeholder has exactly one parameter and no compiled statement exposes a value-rendering API. | | |
 | TASK-035 | Add Mago guard rules: forbid `Expression`, `Literal`, and `TrustedSql` construction outside the allowlisted files; forbid `string` interpolation or concatenation in constructors of SQL-bearing nodes and in `AbstractPlatform` protected `process*` methods. Verify `mago guard` fails on a fixture that violates each rule. | | |
-| TASK-036 | Run full verification: `composer check` on PHP 8.3, 8.4, 8.5, and 8.6; PHPUnit unit and security suites; Infection mutation run on `src/`; confirm no `quoteValue` or `quoteTrustedValue` exists in `src/`. | | |
+| TASK-036 | Run full verification: `composer check` on PHP 8.4.1, 8.5, and 8.6; PHPUnit unit and security suites; Infection mutation run on `src/`; confirm no `quoteValue` or `quoteTrustedValue` exists in `src/`. | | |
 | TASK-037 | Finalize `README.md` and `docs/architecture.md` with parser, platform compilation, driver integration, and 0.6.x to 2.0 migration examples. Record the viability verdict in `docs/viability.md`, one pass or fail row per `REQ-`, `SEC-`, `CON-`, and `PAT-` identifier in this plan. Do not publish or tag from this R&D repository. | | |
 
 ### Implementation Phase 8
@@ -411,7 +519,7 @@ to that document.
 
 ## 4. Dependencies
 
-- **DEP-001**: PHP 8.3 or newer on every supported matrix leg.
+- **DEP-001**: PHP 8.4.1 or newer on every supported matrix leg.
 - **DEP-002**: `php-db/phpdb-qa-tools` 0.1.x-dev is installed with `composer require --dev`
   (Composer `require-dev`, never `require`) for the shared Mago configuration, PHPUnit baseline,
   and reusable CI workflow. Its Mago pin is currently 1.70.1 and is bumped in qa-tools, never in
@@ -456,8 +564,9 @@ to that document.
 - **FILE-009**: Driver package files in each package's own namespace: `phpdb-mysql` (`PhpDb\Mysql\*`)
   `src/Sql/Platform.php`, `src/Sql/Capabilities.php`, `src/Sql/Type/*.php`, `src/Sql/Value/*.php`,
   `src/Sql/Rewriter/FetchFirstToLimit.php`, `src/Sql/Rewriter/OffsetWithoutLimit.php`,
-  `src/Container/SqlPlatformFactory.php`, `src/ConfigProvider.php`; the matching paths in
-  `phpdb-pgsql` (`PhpDb\Pgsql\*`) and `phpdb-sqlite` (`PhpDb\Sqlite\*`). No `ParameterTypeMap.php`
+  `src/Pdo/Connection.php` (typed `Pdo\Mysql` resource), `src/Container/SqlPlatformFactory.php`,
+  `src/ConfigProvider.php`; the matching paths in `phpdb-pgsql` (`PhpDb\Pgsql\*`) and
+  `phpdb-sqlite` (`PhpDb\Sqlite\*`) using `Pdo\Pgsql` and `Pdo\Sqlite`. No `ParameterTypeMap.php`
   exists in any driver package.
 - **FILE-010**: `test/unit/**`, `test/security/**`, and per-driver `test/unit/Sql/**`.
 - **FILE-011**: `docs/viability.md` (requirement verdict table and migration record).
@@ -506,7 +615,8 @@ to that document.
 - **TEST-006**: Platform tests for dispatch, parameter ordering, decorator delegation, capability
   rejection, and placement rejection.
 - **TEST-007**: Driver platform tests for MySQL, PostgreSQL, and SQLite emission, capability
-  profiles, and rewriters.
+  profiles, rewriters, typed `Pdo\*` connection resources and factory construction, and
+  driver-specific PDO method access.
 - **TEST-008**: Capability matrix test data provider matching the published research matrix.
 - **TEST-009**: Injection payload corpus test across every builder value position and platform.
 - **TEST-010**: Adversarial identifier quoting tests and placeholder-count invariant tests.
@@ -621,7 +731,7 @@ to that document.
 - **ASSUMPTION-002**: Driver packages (`PhpDb\Mysql\*`, `PhpDb\Pgsql\*`, `PhpDb\Sqlite\*`) can
   register their `PhpDb\<Driver>\Container\SqlPlatformFactory` through `PhpDb\<Driver>\ConfigProvider`
   against the migrated SQL layer for per-adapter platform resolution.
-- **ASSUMPTION-003**: PHP 8.3 is the minimum supported version for the 2.x/3.x line.
+- **ASSUMPTION-003**: PHP 8.4.1 is the minimum supported version for the 2.x/3.x line, providing property hooks for the Type and Value constraint API shape.
 - **ASSUMPTION-004**: The `phpdb-parser` commit history can be imported into phpdb branch `2.0.x`
   with git subtree or an equivalent history-preserving merge.
 - **ASSUMPTION-005**: Named adapters continue to be provided by `PhpDb\Container\AbstractAdapterInterfaceFactory`

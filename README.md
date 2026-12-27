@@ -42,8 +42,8 @@ final home.
   `Sql` namespace segment.
 - Placeholders: `Argument\Placeholder` is the parsed marker and holds no value; `Argument\Value`
   is the bound runtime value. `Literal\TypedLiteral` is the single parser-created typed literal
-  node, carrying a `TypeInterface` descriptor and decoded payload; runtime code cannot construct
-  it. `Argument\Literal` exposes only closed `int`, `bool`, `null`, and validated numeric
+  node, wrapping a typed `Value\*` representation that is also its `TypeInterface` descriptor and
+  decoded payload; runtime code cannot construct it. `Argument\Literal` exposes only closed `int`, `bool`, `null`, and validated numeric
   factories and produces that same typed literal representation.
 - SQL types: `PhpDb\Sql\TypeInterface` at the root is the single contract for SQL data types.
   Core `PhpDb\Sql\Type\*` descriptors are the 15 SQL-92 base types only (`Character`, `Varchar`,
@@ -51,21 +51,23 @@ final home.
   `DoublePrecision`, `Date`, `Time`, `Timestamp`, and `Interval`). National character syntax is
   a character set attribute on `Character` and `Varchar`; `WITH TIME ZONE` is an attribute on
   `Time` and `Timestamp`. Later-edition and vendor types live in driver packages as
-  `PhpDb\<Driver>\Sql\Type\*` implementing `TypeInterface`. `Type\*` classes are non-final
-  readonly so `Value\*` classes extend the matching type, inherit `TypeInterface`, and implement
-  `ValueInterface` with a typed payload.
-  DDL columns compose a name, a `TypeInterface`, and constraints; per-type `Column\*` subclasses
-  are not part of core. `Argument\Value` carries an optional `TypeInterface` descriptor instance,
-  never a class-string. `ParameterType` and `ParameterTypeMap` are removed.
+  `PhpDb\<Driver>\Sql\Type\*` implementing `TypeInterface`. `Type\*` and `Value\*` classes are
+  non-final classes using PHP 8.4 property hooks with `public protected(set)` properties:
+  validation lives directly in each `set` hook, and driver subclasses override a hooked property
+  with the complete range validation inline. `Value\*` classes extend the matching type, inherit
+  `TypeInterface`, and implement `ValueInterface` with a typed payload. DDL columns compose a
+  name, a `TypeInterface`, and constraints; per-type `Column\*` subclasses are not part of core.
+  `Argument\Value` carries an optional `TypeInterface` descriptor instance, never a class-string.
+  `ParameterType` and `ParameterTypeMap` are removed.
 - Builder strings: identifying positions are one identifier quoted whole; expression positions
   accept AST nodes only. Qualified names use explicit identifier parts. `PhpDb\Sql\TableIdentifier`
   is transitional. `PhpDb\SchemaInterface` and `PhpDb\SchemaFactory` migrate from
   `webware/webware-phpdb` into `php-db/phpdb` 2.0, after which webware drops its copies and
   consumes phpdb. php-db takes no dependency on any webware package; type hints use a schema-aware
   table identifier contract.
-- PHP support: 8.3, 8.4, 8.5, and 8.6.
+- PHP support: 8.4.1, 8.5, and 8.6.
 - Sort direction uses the built-in global `\SortDirection` enum (RFC `enum SortDirection`, PHP
-  8.6, cases `Ascending` and `Descending`). PHP 8.3 to 8.5 gets a verbatim conditional polyfill
+  8.6, cases `Ascending` and `Descending`). PHP 8.4.1 to 8.5 gets a verbatim conditional polyfill
   loaded by composer `files`; it is deprecated when the minimum PHP version reaches 8.6.
 - Platform strategy: `PhpDb\Sql\Platform\PlatformInterface` (`getCapabilities()` and `compile()`,
   deliberately no `getName()`), implemented in each driver package as `PhpDb\Mysql\Sql\Platform`,
@@ -75,6 +77,11 @@ final home.
   names, typed literal syntax, and driver `Type\*` renderings.
 - Driver packages own their root namespaces: `phpdb-mysql` is `PhpDb\Mysql\*`, `phpdb-pgsql` is
   `PhpDb\Pgsql\*`, `phpdb-sqlite` is `PhpDb\Sqlite\*`.
+- PDO drivers: PHP 8.4.1 ships the platform-specific `Pdo\Mysql`, `Pdo\Pgsql`, and `Pdo\Sqlite`
+  subclasses. Driver PDO connections hold the typed subclass, factories construct it directly or
+  via `PDO::connect()`, and `platform_factories` maps both the phpdb driver class and the
+  matching `Pdo\*` class. Driver-specific methods remain in the driver package; the full
+  inventory is in the architecture driver contract.
 - Named adapters (`ReadAdapter`, `WriteAdapter`) remain the only named entry point, provided by
   phpdb's adapter abstract factory; each named adapter owns its driver and platform.
 - Retained in phpdb 2.0 core: TableGateway, RowGateway, ResultSet, Metadata, the Profiler, and

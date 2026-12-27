@@ -13,15 +13,24 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-readonly class Character implements TypeInterface
+class Character implements TypeInterface
 {
-    public function __construct(
-        private int $length = 1,
-        private ?string $characterSet = null,
-    ) {
-        if (1 > $length) {
-            throw InvalidArgumentException::forInvalidTypeLength('CHARACTER', $length);
+    public protected(set) int $length {
+        set(int $length) {
+            if (1 > $length) {
+                throw InvalidArgumentException::forInvalidTypeLength('CHARACTER', $length);
+            }
+
+            $this->length = $length;
         }
+    }
+
+    public protected(set) ?string $characterSet;
+
+    public function __construct(int $length = 1, ?string $characterSet = null)
+    {
+        $this->length       = $length;
+        $this->characterSet = $characterSet;
     }
 
     public function getCharacterSet(): ?string

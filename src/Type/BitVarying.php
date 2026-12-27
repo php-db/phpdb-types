@@ -12,14 +12,21 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-readonly class BitVarying implements TypeInterface
+class BitVarying implements TypeInterface
 {
-    public function __construct(
-        private int $length,
-    ) {
-        if (1 > $length) {
-            throw InvalidArgumentException::forInvalidTypeLength('BIT VARYING', $length);
+    public protected(set) int $length {
+        set(int $length) {
+            if (1 > $length) {
+                throw InvalidArgumentException::forInvalidTypeLength('BIT VARYING', $length);
+            }
+
+            $this->length = $length;
         }
+    }
+
+    public function __construct(int $length)
+    {
+        $this->length = $length;
     }
 
     public function getLength(): int

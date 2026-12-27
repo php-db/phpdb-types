@@ -13,14 +13,50 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-readonly class Interval implements TypeInterface
+class Interval implements TypeInterface
 {
+    public protected(set) IntervalQualifier $qualifier;
+
+    public protected(set) ?int $leadingPrecision {
+        set(?int $leadingPrecision) {
+            if (null !== $leadingPrecision) {
+                if (0 > $leadingPrecision) {
+                    throw InvalidArgumentException::forNegativeTypePrecision('INTERVAL', $leadingPrecision);
+                }
+
+                if (! $this->qualifier->allowsLeadingPrecision()) {
+                    throw InvalidArgumentException::forInvalidIntervalLeadingPrecision($this->qualifier);
+                }
+            }
+
+            $this->leadingPrecision = $leadingPrecision;
+        }
+    }
+
+    public protected(set) ?int $fractionalPrecision {
+        set(?int $fractionalPrecision) {
+            if (null !== $fractionalPrecision) {
+                if (0 > $fractionalPrecision) {
+                    throw InvalidArgumentException::forNegativeTypePrecision('INTERVAL', $fractionalPrecision);
+                }
+
+                if (! $this->qualifier->allowsFractionalSecondsPrecision()) {
+                    throw InvalidArgumentException::forInvalidIntervalFractionalPrecision($this->qualifier);
+                }
+            }
+
+            $this->fractionalPrecision = $fractionalPrecision;
+        }
+    }
+
     public function __construct(
-        private IntervalQualifier $qualifier,
-        private ?int $leadingPrecision = null,
-        private ?int $fractionalPrecision = null,
+        IntervalQualifier $qualifier,
+        ?int $leadingPrecision = null,
+        ?int $fractionalPrecision = null,
     ) {
-        $this->assertPrecisionsAllowed();
+        $this->qualifier           = $qualifier;
+        $this->leadingPrecision    = $leadingPrecision;
+        $this->fractionalPrecision = $fractionalPrecision;
     }
 
     public function getFractionalPrecision(): ?int
@@ -36,28 +72,5 @@ readonly class Interval implements TypeInterface
     public function getQualifier(): IntervalQualifier
     {
         return $this->qualifier;
-    }
-
-    private function assertPrecisionsAllowed(): void
-    {
-        if (null !== $this->leadingPrecision) {
-            if (0 > $this->leadingPrecision) {
-                throw InvalidArgumentException::forNegativeTypePrecision('INTERVAL', $this->leadingPrecision);
-            }
-
-            if (! $this->qualifier->allowsLeadingPrecision()) {
-                throw InvalidArgumentException::forInvalidIntervalLeadingPrecision($this->qualifier);
-            }
-        }
-
-        if (null !== $this->fractionalPrecision) {
-            if (0 > $this->fractionalPrecision) {
-                throw InvalidArgumentException::forNegativeTypePrecision('INTERVAL', $this->fractionalPrecision);
-            }
-
-            if (! $this->qualifier->allowsFractionalSecondsPrecision()) {
-                throw InvalidArgumentException::forInvalidIntervalFractionalPrecision($this->qualifier);
-            }
-        }
     }
 }

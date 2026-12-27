@@ -154,6 +154,17 @@ final class TypeVocabularyTest extends TestCase
     }
 
     #[Test]
+    public function itAllowsSubclassHookOverridesForDriverValidation(): void
+    {
+        static::assertSame(10, (new VarcharWithMaxLength(10))->getLength());
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('VARCHAR length must be greater than zero; 11 given.');
+
+        new VarcharWithMaxLength(11);
+    }
+
+    #[Test]
     public function itCarriesDatetimeAttributes(): void
     {
         static::assertNull((new Time())->getPrecision());
