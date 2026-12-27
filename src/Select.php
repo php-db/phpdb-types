@@ -492,7 +492,7 @@ final readonly class Select implements SelectInterface
     }
 
     #[Override]
-    public function limit(int|LiteralInterface $limit): SelectInterface
+    public function limit(LiteralInterface|int $limit): SelectInterface
     {
         return new self(
             columns: $this->columns,
@@ -511,7 +511,7 @@ final readonly class Select implements SelectInterface
     }
 
     #[Override]
-    public function offset(int|LiteralInterface $offset): SelectInterface
+    public function offset(LiteralInterface|int $offset): SelectInterface
     {
         return new self(
             columns: $this->columns,

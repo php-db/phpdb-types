@@ -18,7 +18,7 @@ use function is_int;
 final readonly class FetchFirst implements SqlInterface
 {
     public function __construct(
-        private int|LiteralInterface $count,
+        private LiteralInterface|int $count,
         private bool $withTies = false,
     ) {
         if (is_int($count) && $count < 1) {
@@ -29,7 +29,7 @@ final readonly class FetchFirst implements SqlInterface
         }
     }
 
-    public function getCount(): int|LiteralInterface
+    public function getCount(): LiteralInterface|int
     {
         return $this->count;
     }

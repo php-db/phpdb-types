@@ -273,7 +273,7 @@ abstract class AbstractPlatform implements PlatformInterface
  )}";
     }
 
-    protected function processLimitValue(int|ArgumentLiteralInterface $value): string
+    protected function processLimitValue(ArgumentLiteralInterface|int $value): string
     {
         if (is_int($value)) {
             return (string) $value;
