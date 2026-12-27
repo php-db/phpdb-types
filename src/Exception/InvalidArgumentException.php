@@ -6,6 +6,7 @@ namespace PhpDb\Sql\Exception;
 
 use InvalidArgumentException as BaseInvalidArgumentException;
 use PhpDb\Sql\SourceSpan;
+use PhpDb\Sql\Type\IntervalQualifier;
 
 use function sprintf;
 
@@ -60,9 +61,36 @@ final class InvalidArgumentException extends BaseInvalidArgumentException implem
         return new self(sprintf('Binary literal value "%s" must be an even-length run of hexadecimal digits.', $value));
     }
 
+    public static function forInvalidDecimalScale(int $digits, int $scale): InvalidArgumentExceptionInterface
+    {
+        return new self(sprintf(
+            'DECIMAL scale must be between 0 and the digits precision (%d); %d given.',
+            $digits,
+            $scale,
+        ));
+    }
+
     public static function forInvalidIdentifierPartCount(int $count): InvalidArgumentExceptionInterface
     {
         return new self(sprintf('Qualified identifier requires two or three parts; %d given.', $count));
+    }
+
+    public static function forInvalidIntervalFractionalPrecision(
+        IntervalQualifier $qualifier,
+    ): InvalidArgumentExceptionInterface {
+        return new self(sprintf(
+            'Interval qualifier "%s" does not accept a fractional seconds precision.',
+            $qualifier->value,
+        ));
+    }
+
+    public static function forInvalidIntervalLeadingPrecision(
+        IntervalQualifier $qualifier,
+    ): InvalidArgumentExceptionInterface {
+        return new self(sprintf(
+            'Interval qualifier "%s" does not accept a leading precision.',
+            $qualifier->value,
+        ));
     }
 
     public static function forInvalidIntervalPrecision(int $precision): InvalidArgumentExceptionInterface
@@ -148,6 +176,19 @@ final class InvalidArgumentException extends BaseInvalidArgumentException implem
         ));
     }
 
+    public static function forInvalidTypeClass(string $type): InvalidArgumentExceptionInterface
+    {
+        return new self(sprintf(
+            'Type hint "%s" must be a class-string implementing PhpDb\\Sql\\TypeInterface.',
+            $type,
+        ));
+    }
+
+    public static function forInvalidTypeLength(string $type, int $length): InvalidArgumentExceptionInterface
+    {
+        return new self(sprintf('%s length must be greater than zero; %d given.', $type, $length));
+    }
+
     public static function forInvalidValidatedNumeric(string $digits): InvalidArgumentExceptionInterface
     {
         return new self(sprintf('Validated numeric value "%s" must match /^[+-]?[0-9]+(\\.[0-9]+)?$/.', $digits));
@@ -163,9 +204,19 @@ final class InvalidArgumentException extends BaseInvalidArgumentException implem
         return new self(sprintf('Offset must not be negative; %d given.', $offset));
     }
 
+    public static function forNegativeTypePrecision(string $type, int $precision): InvalidArgumentExceptionInterface
+    {
+        return new self(sprintf('%s precision must not be negative; %d given.', $type, $precision));
+    }
+
     public static function forNonPositiveLimit(string $method, int $value): InvalidArgumentExceptionInterface
     {
         return new self(sprintf('%s expects an integer greater than zero; %d given.', $method, $value));
+    }
+
+    public static function forNonPositiveTypePrecision(string $type, int $precision): InvalidArgumentExceptionInterface
+    {
+        return new self(sprintf('%s precision must be greater than zero; %d given.', $type, $precision));
     }
 
     public static function forParameterLimitExceeded(int $count, int $maxParameters): InvalidArgumentExceptionInterface

@@ -6,7 +6,8 @@ namespace PhpDbTest\Sql\Argument;
 
 use DateTimeImmutable;
 use PhpDb\Sql\Argument\Value;
-use PhpDb\Sql\ParameterType;
+use PhpDb\Sql\Exception\InvalidArgumentException;
+use PhpDb\Sql\Type\Timestamp;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -16,15 +17,15 @@ use stdClass;
 final class ValueTest extends TestCase
 {
     #[Test]
-    public function itCarriesAnExplicitParameterType(): void
+    public function itCarriesAnOptionalTypeHintAsAClassString(): void
     {
         $value = new Value(
             value: new DateTimeImmutable('2026-12-26 12:00:00'),
-            type: ParameterType::DateTime,
+            type: Timestamp::class,
         );
 
         static::assertInstanceOf(DateTimeImmutable::class, $value->getValue());
-        static::assertSame(ParameterType::DateTime, $value->getType());
+        static::assertSame(Timestamp::class, $value->getType());
     }
 
     #[Test]
@@ -43,5 +44,19 @@ final class ValueTest extends TestCase
         static::assertNull($values[0]->getType());
         static::assertSame($object, $values[1]->getValue());
         static::assertSame("O'Brien", $values[2]->getValue());
+    }
+
+    #[Test]
+    public function itRejectsATypeHintThatIsNotASqlType(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            'Type hint "stdClass" must be a class-string implementing PhpDb\Sql\TypeInterface.',
+        );
+
+        new Value(
+            value: 'x',
+            type: stdClass::class,
+        );
     }
 }

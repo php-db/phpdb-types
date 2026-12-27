@@ -4,11 +4,12 @@ Private R&D repository for `php-db/phpdb-parser`, a viability prototype of the S
 AST and platform compilation layer for php-db 2.0.
 
 **Status:** planning and R&D. The prototype currently contains the package skeleton and tooling,
-the exception hierarchy and value types, the node model (identifiers, placeholders, bound values,
-builder literals, parser literal nodes, and the `TrustedSql` raw-SQL boundary), `CompileContext`,
-and a standard platform that compiles a SELECT prototype subset (columns, from, where, predicate
-nodes, order, limit, offset) with bound parameters. There is no lexer or parser yet, and the
-platform is not wired into the driver packages. This repository is a sandbox: design, names, and
+the exception hierarchy and value types, the SQL type vocabulary (`TypeInterface` and `Type\*`),
+the node model (identifiers, placeholders, bound values with optional type hints, builder
+literals, parser literal nodes, and the `TrustedSql` raw-SQL boundary), `CompileContext`, and a
+standard platform that compiles a SELECT prototype subset (columns, from, where, predicate nodes,
+order, limit, offset) with bound parameters. There is no lexer or parser yet, and the platform is
+not wired into the driver packages. This repository is a sandbox: design, names, and
 package layout may change freely until viability is proven. It is not published and offers no
 API stability. Once viable, the code migrates into `php-db/phpdb` on its 2.0 branch (`2.0.x`)
 with git history preserved, and the required changes are made there. This repository is not the
@@ -42,6 +43,11 @@ final home.
 - Placeholders: `Argument\Placeholder` is the parsed marker and holds no value; `Argument\Value`
   is the bound runtime value. Parser-created typed literals live under `PhpDb\Sql\Literal\*` and
   are not constructible by runtime code.
+- SQL types: `PhpDb\Sql\TypeInterface` at the root is the single contract for SQL data types;
+  concrete descriptors live under `PhpDb\Sql\Type\*` (`Varchar`, `Decimal`, `Timestamp`,
+  `Interval`, and the rest) and carry declaration attributes. Columns, `CAST` targets, typed
+  literals, and bound-value hints share this vocabulary. `ParameterType` is retired:
+  `Argument\Value` carries an optional `class-string<TypeInterface>` hint instead.
 - Builder strings: identifying positions are one identifier quoted whole; expression positions
   accept AST nodes only. Qualified names use explicit identifier parts. `PhpDb\Sql\TableIdentifier`
   is transitional. `PhpDb\SchemaInterface` and `PhpDb\SchemaFactory` migrate from

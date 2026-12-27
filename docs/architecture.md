@@ -61,6 +61,7 @@ Historical names are retained at the root.
 | Typed non-parameter literals | `PhpDb\Sql\Argument\Literal` | closed `int`, `bool`, `null`, validated numeric |
 | Raw SQL | `PhpDb\Sql\Expression`, `PhpDb\Sql\Literal` | trusted factories only |
 | Placeholders | `PhpDb\Sql\Argument\Placeholder` | parsed `?` or `:name` marker with no value yet |
+| SQL types | `PhpDb\Sql\TypeInterface`, `PhpDb\Sql\Type\Varchar`, `Decimal`, `Timestamp`, `Interval`, ... | one dialect-neutral type vocabulary for columns, CAST targets, typed literals, and bound-value hints (section 12.11) |
 | Literal nodes | `PhpDb\Sql\Literal\StringLiteral`, `NumericLiteral`, `BooleanLiteral`, `NullLiteral`, `DateLiteral`, `TimeLiteral`, `TimestampLiteral`, `IntervalLiteral`, `BinaryLiteral`, `NationalStringLiteral`, `UnicodeStringLiteral` | parser-created typed literals; no runtime string factory |
 | Query builder facade | `PhpDb\Sql\QueryBuilder` | replaces the historical facade; a `Sql` class in the `PhpDb\Sql` namespace is forbidden by the no-repeated-namespace-segment rule |
 | Sort direction enum | `\SortDirection` (global) | built-in PHP 8.6 enum from RFC `enum SortDirection`; php-db supplies a verbatim polyfill for PHP 8.3 to 8.5, deprecated once the minimum PHP version reaches 8.6 |
@@ -160,8 +161,8 @@ final readonly class CompiledStatement
 
 `ParameterContainer` is the single parameter container type in 2.0. It is a readonly positional
 collection of `Argument\Value` nodes in final placeholder order. The historical
-`PhpDb\Adapter\ParameterContainer` is removed. Driver code reads values and `ParameterType` from it
-and binds them through the driver's `ParameterTypeMap`.
+`PhpDb\Adapter\ParameterContainer` is removed. Driver code reads each value and its optional
+`TypeInterface` class-string hint and binds them through the driver's `ParameterTypeMap`.
 
 ### Execution bridge
 
@@ -315,8 +316,8 @@ Each driver package (`phpdb-mysql`, `phpdb-pgsql`, `phpdb-sqlite`) supplies, in 
 3. `src/Sql/Rewriter/`: AST rewriters for that driver, for example
    `PhpDb\Mysql\Sql\Rewriter\FetchFirstToLimit`, `OffsetWithoutLimit`, boolean literal handling,
    type normalisation.
-4. `src/Sql/ParameterTypeMap.php`: `PhpDb\<Driver>\Sql\ParameterTypeMap` maps parser parameter
-   types to driver bind types and normalizes runtime values for binding.
+4. `src/Sql/ParameterTypeMap.php`: `PhpDb\<Driver>\Sql\ParameterTypeMap` maps `TypeInterface`
+   class-string hints to driver bind types and normalizes runtime values for binding.
 5. `src/Container/SqlPlatformFactory.php`: `PhpDb\Mysql\Container\SqlPlatformFactory`,
    `PhpDb\Pgsql\Container\SqlPlatformFactory`, or `PhpDb\Sqlite\Container\SqlPlatformFactory`;
    builds `PhpDb\<Driver>\Sql\Platform` for one adapter's driver instance, resolved `ServerVersion`,
@@ -736,8 +737,9 @@ parser platform architecture.
 - API tests assert `PlatformInterface` and platform classes expose no `getName()` method and no
   platform-name lookup exists.
 - Execution bridge tests assert `AdapterInterface::prepareStatement()`, `executeStatement()`,
-  `StatementInterface::prepare()`, `execute()`, and `setParameterContainer()` bind `Argument\Value`
-  types through the driver `ParameterTypeMap`; tests assert the removed raw string methods,
+  `StatementInterface::prepare()`, `execute()`, and `setParameterContainer()` bind
+  `Argument\Value` values and their `TypeInterface` hints through the driver `ParameterTypeMap`;
+  tests assert the removed raw string methods,
   `PhpDb\Adapter\ParameterContainer`, the old `PhpDb\Adapter\Platform\PlatformInterface`,
   `AbstractPlatform`, and `Sql92` classes, and `quoteValue` methods do not exist. API tests assert
   `PhpDb\Adapter\Platform\PlatformResolver` exists.
@@ -803,10 +805,13 @@ The former open gaps are settled as follows. The normative details are in the re
 - `PhpDb\Sql\Literal\*` holds parser-created typed literals. Constructors are not public.
   `Argument\Literal` keeps closed builder factories for `int`, `bool`, `null`, and validated
   numeric only. No runtime string literal factory exists. The standard emitter doubles single
-  quotes for string literals. Runtime strings stay `Argument\Value` parameters.
-- `ParameterTypeMap` normalizes and binds scalar values, `BackedEnum` backing values,
-  `Stringable` casts, `DateTimeInterface` formatting, and explicit LOB/binary resources. Arrays
-  are not bound as a single parameter; `IN` expansion creates one `Argument\Value` per element.
+  quotes for string literals. Runtime strings stay `Argument\Value` parameters. Typed literals
+  adopt the SQL type vocabulary in section 12.11; the concrete literal node shape is still open.
+- `ParameterTypeMap` maps a `TypeInterface` class-string hint to a driver bind code, and
+  normalizes and binds scalar values, `BackedEnum` backing values, `Stringable` casts,
+  `DateTimeInterface` formatting, and explicit LOB/binary resources. Arrays are not bound as a
+  single parameter; `IN` expansion creates one `Argument\Value` per element. The retired
+  `ParameterType` enum is replaced by the SQL type vocabulary in section 12.11.
 
 ### 12.3 Builder structure strings
 
@@ -934,3 +939,41 @@ The former open gaps are settled as follows. The normative details are in the re
   contract, not `TableIdentifier` as a final class. Tests cover identifiers produced by the
   phpdb-owned `SchemaFactory` flowing through `QueryBuilder`, `Select`, `TableGateway`,
   `RowGateway`, and DDL without string splitting, using phpdb classes only.
+
+### 12.11 SQL type vocabulary
+
+- `PhpDb\Sql\TypeInterface` at the root is the single contract for SQL data types. It stands
+  alone and does not extend `SqlInterface`. One vocabulary serves every role: DDL column
+  declarations, `CAST` targets, typed literals, and parameter binding hints.
+- Concrete descriptors live under `PhpDb\Sql\Type\*` and carry declaration attributes:
+  `Character`, `Varchar`, `CharacterLargeObject`, `NationalCharacter`,
+  `NationalCharacterVarying`, `NationalCharacterLargeObject`, `Binary`, `BinaryVarying`,
+  `BinaryLargeObject`, `SmallInteger`, `Integer`, `BigInteger`, `Decimal(digits, scale)`,
+  `Floating(precision)`, `Real`, `DoublePrecision`, `Boolean`, `Date`, `Time(precision)`,
+  `TimeWithTimeZone(precision)`, `Timestamp(precision)`, `TimestampWithTimeZone(precision)`,
+  `Interval(qualifier, leadingPrecision, fractionalPrecision)` with `IntervalQualifier`, and
+  `Json`. Time, timestamp, and national and binary variants that binding or the standard
+  distinguish are separate classes.
+- Construction is standard PHP: public readonly constructors validate attributes (positive
+  lengths, positive decimal digits, `0 <= scale <= digits`, non-negative fractional seconds
+  precision, interval qualifier precision rules). Static named constructors and namespace
+  functions were considered and rejected; property hooks remain an option if the minimum PHP
+  version rises to 8.4.1. A known-type registry is added only if it becomes a must-have, and
+  then as a backed string enum whose case values are the type class names, so `tryFrom()` is
+  the membership check and `cases()` drives exhaustiveness tests.
+- DDL column declarations compose name + `TypeInterface` + constraints instead of defining one
+  column class per SQL type name. The platform renders the type spelling from the descriptor.
+- `ParameterType` is retired. `Argument\Value` carries an optional
+  `class-string<TypeInterface>` hint for what the PHP value cannot tell the driver: binary
+  versus text string, and server-side LOB streaming. The hint is the class name, never an
+  instance, so no length, scale, or precision is invented. It is constructor-only for now; a
+  fluent `->type()` would return a concrete `Value` unless `Value` gains a contract. A hint
+  never emits SQL or a `CAST`. Driver `ParameterTypeMap` maps the type class to its bind code
+  and keeps normalizing PHP values.
+- `Psl\Type` is not adopted by this layer: its types validate PHP runtime values and carry no
+  SQL declaration attributes. The PHP minimum stays 8.3 and `CON-004` (no runtime dependency
+  outside PHP core) stands.
+- Still open: the typed literal node representation (single enum-tagged `Literal` node, one
+  class per kind, or raw literal text), and whether the closed builder `Argument\Literal` folds
+  into the same node. The prototype's existing `Literal\*` classes are unchanged until that is
+  decided.
