@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace PhpDb\Sql\Platform;
 
-use PhpDb\Sql\CompiledStatement;
+use PhpDb\Sql\CompiledStatementInterface;
 use PhpDb\Sql\SqlInterface;
 
 /**
@@ -12,7 +12,7 @@ use PhpDb\Sql\SqlInterface;
  */
 interface PlatformInterface
 {
-    public function compile(SqlInterface $sqlObject): CompiledStatement;
+    public function compile(SqlInterface $sqlObject): CompiledStatementInterface;
 
-    public function getCapabilities(): Capabilities;
+    public function getCapabilities(): CapabilitiesInterface;
 }

@@ -36,8 +36,8 @@ final class SourceSpanTest extends TestCase
             endColumn: 5,
         );
 
-        static::assertSame(2, $span->endLine);
-        static::assertSame(5, $span->endColumn);
+        static::assertSame(2, $span->getEndLine());
+        static::assertSame(5, $span->getEndColumn());
     }
 
     #[Test]
@@ -50,10 +50,10 @@ final class SourceSpanTest extends TestCase
             endColumn: 4,
         );
 
-        static::assertSame(1, $span->startLine);
-        static::assertSame(2, $span->startColumn);
-        static::assertSame(3, $span->endLine);
-        static::assertSame(4, $span->endColumn);
+        static::assertSame(1, $span->getStartLine());
+        static::assertSame(2, $span->getStartColumn());
+        static::assertSame(3, $span->getEndLine());
+        static::assertSame(4, $span->getEndColumn());
     }
 
     /**

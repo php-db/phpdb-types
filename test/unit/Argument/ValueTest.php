@@ -6,7 +6,7 @@ namespace PhpDbTest\Sql\Argument;
 
 use DateTimeImmutable;
 use PhpDb\Sql\Argument\Value;
-use PhpDb\Sql\ParameterType;
+use PhpDb\Sql\Type\Timestamp;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -16,15 +16,16 @@ use stdClass;
 final class ValueTest extends TestCase
 {
     #[Test]
-    public function itCarriesAnExplicitParameterType(): void
+    public function itCarriesAnOptionalTypeDescriptor(): void
     {
+        $type  = new Timestamp(6, true);
         $value = new Value(
             value: new DateTimeImmutable('2026-12-26 12:00:00'),
-            type: ParameterType::DateTime,
+            type: $type,
         );
 
-        static::assertInstanceOf(DateTimeImmutable::class, $value->value);
-        static::assertSame(ParameterType::DateTime, $value->type);
+        static::assertInstanceOf(DateTimeImmutable::class, $value->getValue());
+        static::assertSame($type, $value->getType());
     }
 
     #[Test]
@@ -39,9 +40,9 @@ final class ValueTest extends TestCase
             new Value("O'Brien"),
         ];
 
-        static::assertSame('SELECT 1; DROP TABLE users', $values[0]->value);
-        static::assertNull($values[0]->type);
-        static::assertSame($object, $values[1]->value);
-        static::assertSame("O'Brien", $values[2]->value);
+        static::assertSame('SELECT 1; DROP TABLE users', $values[0]->getValue());
+        static::assertNull($values[0]->getType());
+        static::assertSame($object, $values[1]->getValue());
+        static::assertSame("O'Brien", $values[2]->getValue());
     }
 }

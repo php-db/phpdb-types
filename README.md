@@ -3,12 +3,17 @@
 Private R&D repository for `php-db/phpdb-parser`, a viability prototype of the SQL:2023 parser,
 AST and platform compilation layer for php-db 2.0.
 
-**Status:** planning and R&D. Implementation has started with the package skeleton, tooling,
-exception and value types, and initial platform contracts; the parser and compiler are not
-implemented yet. This repository is a sandbox: design, names, and package layout may change
-freely until viability is proven. It is not published and offers no API stability. Once viable,
-the code migrates into `php-db/phpdb` on its 2.0 branch (`2.0.x`) with git history preserved, and
-the required changes are made there. This repository is not the final home.
+**Status:** planning and R&D. The prototype currently contains the package skeleton and tooling,
+the exception hierarchy and value types, the SQL type vocabulary (`TypeInterface`, `ValueInterface`,
+`Type\*`, and `Value\*`), the node model (identifiers, placeholders, bound values with optional `TypeInterface`
+descriptors, builder literals producing the parser typed literal node, and the `TrustedSql`
+raw-SQL boundary), `CompileContext`, and a standard platform that compiles a SELECT prototype
+subset (columns, from, where, predicate nodes, order, limit, offset) with bound parameters. There is no lexer or parser yet, and the platform is
+not wired into the driver packages. This repository is a sandbox: design, names, and
+package layout may change freely until viability is proven. It is not published and offers no
+API stability. Once viable, the code migrates into `php-db/phpdb` on its 2.0 branch (`2.0.x`)
+with git history preserved, and the required changes are made there. This repository is not the
+final home.
 
 ## Documents
 
@@ -36,8 +41,22 @@ the required changes are made there. This repository is not the final home.
 - Facade: `PhpDb\Sql\QueryBuilder` replaces the historical statement facade; no class repeats the
   `Sql` namespace segment.
 - Placeholders: `Argument\Placeholder` is the parsed marker and holds no value; `Argument\Value`
-  is the bound runtime value. Parser-created typed literals live under `PhpDb\Sql\Literal\*` and
-  are not constructible by runtime code.
+  is the bound runtime value. `Literal\TypedLiteral` is the single parser-created typed literal
+  node, carrying a `TypeInterface` descriptor and decoded payload; runtime code cannot construct
+  it. `Argument\Literal` exposes only closed `int`, `bool`, `null`, and validated numeric
+  factories and produces that same typed literal representation.
+- SQL types: `PhpDb\Sql\TypeInterface` at the root is the single contract for SQL data types.
+  Core `PhpDb\Sql\Type\*` descriptors are the 15 SQL-92 base types only (`Character`, `Varchar`,
+  `Bit`, `BitVarying`, `Numeric`, `Decimal`, `Integer`, `SmallInteger`, `Floating`, `Real`,
+  `DoublePrecision`, `Date`, `Time`, `Timestamp`, and `Interval`). National character syntax is
+  a character set attribute on `Character` and `Varchar`; `WITH TIME ZONE` is an attribute on
+  `Time` and `Timestamp`. Later-edition and vendor types live in driver packages as
+  `PhpDb\<Driver>\Sql\Type\*` implementing `TypeInterface`. `Type\*` classes are non-final
+  readonly so `Value\*` classes extend the matching type, inherit `TypeInterface`, and implement
+  `ValueInterface` with a typed payload.
+  DDL columns compose a name, a `TypeInterface`, and constraints; per-type `Column\*` subclasses
+  are not part of core. `Argument\Value` carries an optional `TypeInterface` descriptor instance,
+  never a class-string. `ParameterType` and `ParameterTypeMap` are removed.
 - Builder strings: identifying positions are one identifier quoted whole; expression positions
   accept AST nodes only. Qualified names use explicit identifier parts. `PhpDb\Sql\TableIdentifier`
   is transitional. `PhpDb\SchemaInterface` and `PhpDb\SchemaFactory` migrate from
@@ -50,7 +69,10 @@ the required changes are made there. This repository is not the final home.
   loaded by composer `files`; it is deprecated when the minimum PHP version reaches 8.6.
 - Platform strategy: `PhpDb\Sql\Platform\PlatformInterface` (`getCapabilities()` and `compile()`,
   deliberately no `getName()`), implemented in each driver package as `PhpDb\Mysql\Sql\Platform`,
-  `PhpDb\Pgsql\Sql\Platform`, and `PhpDb\Sqlite\Sql\Platform`.
+  `PhpDb\Pgsql\Sql\Platform`, and `PhpDb\Sqlite\Sql\Platform`. `AbstractPlatform` renders AST
+  structure only and imports no concrete `Type\*`; the concrete core `Platform` holds SQL-92
+  reference type and typed-literal renderings, and driver platforms extend it to own their type
+  names, typed literal syntax, and driver `Type\*` renderings.
 - Driver packages own their root namespaces: `phpdb-mysql` is `PhpDb\Mysql\*`, `phpdb-pgsql` is
   `PhpDb\Pgsql\*`, `phpdb-sqlite` is `PhpDb\Sqlite\*`.
 - Named adapters (`ReadAdapter`, `WriteAdapter`) remain the only named entry point, provided by
