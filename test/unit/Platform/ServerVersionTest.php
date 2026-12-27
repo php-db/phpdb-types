@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Stringable;
 
 #[CoversClass(ServerVersion::class)]
 final class ServerVersionTest extends TestCase
@@ -38,6 +39,7 @@ final class ServerVersionTest extends TestCase
     {
         $version = ServerVersion::fromString('8.3.12');
 
+        static::assertInstanceOf(Stringable::class, $version);
         static::assertSame(8, $version->getMajor());
         static::assertSame(3, $version->getMinor());
         static::assertSame(12, $version->getPatch());

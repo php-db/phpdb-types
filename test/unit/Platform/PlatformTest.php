@@ -8,7 +8,9 @@ use PhpDb\Sql\Argument\Identifier;
 use PhpDb\Sql\Argument\Literal as ArgumentLiteral;
 use PhpDb\Sql\Argument\QualifiedIdentifier;
 use PhpDb\Sql\Argument\Value;
+use PhpDb\Sql\Combine;
 use PhpDb\Sql\Exception\InvalidArgumentException;
+use PhpDb\Sql\JoinType;
 use PhpDb\Sql\Literal\TypedLiteral;
 use PhpDb\Sql\Platform\AbstractPlatform;
 use PhpDb\Sql\Platform\Capabilities;
@@ -25,7 +27,9 @@ use PhpDb\Sql\Predicate\NotIn;
 use PhpDb\Sql\Predicate\NotLike;
 use PhpDb\Sql\Predicate\Operator;
 use PhpDb\Sql\Predicate\PredicateSet;
+use PhpDb\Sql\Quantifier;
 use PhpDb\Sql\Select;
+use PhpDb\Sql\SetOperator;
 use PhpDb\Sql\TableIdentifier;
 use PhpDb\Sql\TrustedSql;
 use PhpDb\Sql\Type\IntervalQualifier;
@@ -39,7 +43,11 @@ use function array_map;
 use function sprintf;
 
 #[CoversClass(AbstractPlatform::class)]
+#[CoversClass(Combine::class)]
+#[CoversClass(JoinType::class)]
 #[CoversClass(Platform::class)]
+#[CoversClass(Quantifier::class)]
+#[CoversClass(SetOperator::class)]
 final class PlatformTest extends TestCase
 {
     #[Test]
@@ -59,6 +67,103 @@ final class PlatformTest extends TestCase
         $values = $compiled->getParameterContainer()->toArray();
         static::assertCount(1, $values);
         static::assertSame('active', $values[0]->getValue());
+    }
+
+    #[Test]
+    public function itCompilesCrossJoinWithoutAnOnCondition(): void
+    {
+        $compiled = $this->platform()->compile(
+            Select::create()->from('a')->join('b', null, JoinType::Cross),
+        );
+
+        static::assertSame('SELECT * FROM "a" CROSS JOIN "b"', $compiled->getSql());
+    }
+
+    #[Test]
+    public function itCompilesDistinctJoinsGroupingAndHavingInClauseOrder(): void
+    {
+        $joinOn = new Operator(
+            new QualifiedIdentifier(new Identifier('orders'), new Identifier('user_id')),
+            '=',
+            new QualifiedIdentifier(new Identifier('users'), new Identifier('id')),
+        );
+
+        $compiled = $this->platform()->compile(
+            Select::create()
+                ->quantifier(Quantifier::Distinct)
+                ->columns(['id', 'display_name' => 'name'])
+                ->from('users')
+                ->join('orders', $joinOn, JoinType::Left)
+                ->where(['status' => 'active'])
+                ->group([new QualifiedIdentifier(new Identifier('users'), new Identifier('id')), 'name'])
+                ->having(['total' => 10])
+                ->order(['name' => SortDirection::Ascending]),
+        );
+
+        static::assertSame(
+            'SELECT DISTINCT "id", "name" AS "display_name" FROM "users" '
+                . 'LEFT OUTER JOIN "orders" ON "orders"."user_id" = "users"."id" '
+                . 'WHERE "status" = ? GROUP BY "users"."id", "name" HAVING "total" = ? '
+                . 'ORDER BY "name" ASC',
+            $compiled->getSql(),
+        );
+
+        $values = array_map(
+            static fn(Value $value): mixed => $value->getValue(),
+            $compiled->getParameterContainer()->toArray(),
+        );
+        static::assertSame(['active', 10], $values);
+    }
+
+    #[Test]
+    public function itCompilesEveryExplicitJoinType(): void
+    {
+        $on = new Operator(new Identifier('a.id'), '=', new Identifier('b.id'));
+
+        foreach ([
+            JoinType::Inner->value     => 'INNER JOIN',
+            JoinType::Left->value      => 'LEFT OUTER JOIN',
+            JoinType::Right->value     => 'RIGHT OUTER JOIN',
+            JoinType::FullOuter->value => 'FULL OUTER JOIN',
+        ] as $typeValue => $keyword) {
+            $type     = JoinType::from($typeValue);
+            $compiled = $this->platform()->compile(
+                Select::create()->from('a')->join('b', $on, $type),
+            );
+
+            static::assertSame(
+                "SELECT * FROM \"a\" {$keyword} \"b\" ON \"a.id\" = \"b.id\"",
+                $compiled->getSql(),
+            );
+        }
+    }
+
+    #[Test]
+    public function itCompilesSetOperationsAndPreservesNestedGrouping(): void
+    {
+        $a = Select::create()->columns(['id'])->from('a');
+        $b = Select::create()->columns(['id'])->from('b');
+        $c = Select::create()->columns(['id'])->from('c');
+
+        $all = $this->platform()->compile($a->combine($b, SetOperator::Union, Quantifier::All));
+        static::assertSame(
+            'SELECT "id" FROM "a" UNION ALL SELECT "id" FROM "b"',
+            $all->getSql(),
+        );
+
+        $nested = $this->platform()->compile(
+            $a->combine($b, SetOperator::Union)->combine($c, SetOperator::Intersect),
+        );
+        static::assertSame(
+            '(SELECT "id" FROM "a" UNION SELECT "id" FROM "b") INTERSECT SELECT "id" FROM "c"',
+            $nested->getSql(),
+        );
+
+        $except = $this->platform()->compile($a->combine($b, SetOperator::Except));
+        static::assertSame(
+            'SELECT "id" FROM "a" EXCEPT SELECT "id" FROM "b"',
+            $except->getSql(),
+        );
     }
 
     #[Test]

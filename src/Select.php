@@ -27,8 +27,9 @@ use function is_string;
 /**
  * Immutable SELECT statement prototype. Every fluent method returns a new instance.
  *
- * Prototype scope: columns, from, where, order, limit, and offset. Joins, grouping, HAVING,
- * set operations, CTEs, quantifiers, and window clauses are planned and not yet implemented.
+ * Prototype scope: columns, from, joins, where, group, having, order, limit, offset, quantifier,
+ * and set operations through {@see Combine}. CTEs, window clauses, and grouping sets are planned
+ * and not yet implemented.
  *
  * Strings in identifying positions are one identifier quoted whole. Expression positions accept
  * expression nodes only; array predicate values are the only place runtime scalars are accepted
@@ -41,13 +42,23 @@ final readonly class Select implements SelectInterface
 {
     /**
      * @param list<array{expression: ExpressionInterface, alias: ?string}> $columns
+     * @param list<array{
+     *     table: ExpressionInterface|TableIdentifierInterface,
+     *     on: ?ExpressionInterface,
+     *     type: JoinType,
+     * }> $joins
+     * @param list<ExpressionInterface> $group
      * @param list<array{expression: ExpressionInterface, direction: ?SortDirection}> $order
      * @mago-expect lint:excessive-parameter-list
      */
     private function __construct(
         private array $columns = [],
         private ExpressionInterface|TableIdentifierInterface|null $from = null,
+        private array $joins = [],
         private ?PredicateInterface $where = null,
+        private array $group = [],
+        private ?PredicateInterface $having = null,
+        private ?Quantifier $quantifier = null,
         private array $order = [],
         private ?FetchFirst $fetchFirst = null,
         private ?Offset $offset = null,
@@ -80,6 +91,26 @@ final readonly class Select implements SelectInterface
                 'expression' => $expression,
                 'alias'      => is_string($key) ? $key : null,
             ];
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * @param array<array-key, mixed> $group
+     *
+     * @return list<ExpressionInterface>
+     */
+    private static function normalizeGroup(array $group): array
+    {
+        $normalized = [];
+
+        foreach ($group as $entry) {
+            $normalized[] = match (true) {
+                is_string($entry)                     => new Identifier($entry),
+                $entry instanceof ExpressionInterface => $entry,
+                default => throw InvalidArgumentException::forUnsupportedGroupValue(get_debug_type($entry)),
+            };
         }
 
         return $normalized;
@@ -131,7 +162,7 @@ final readonly class Select implements SelectInterface
     /**
      * @param PredicateInterface|array<array-key, mixed> $predicate
      */
-    private static function normalizeWhere(PredicateInterface|array $predicate): PredicateInterface
+    private static function normalizePredicate(PredicateInterface|array $predicate): PredicateInterface
     {
         if ($predicate instanceof PredicateInterface) {
             return $predicate;
@@ -209,11 +240,24 @@ final readonly class Select implements SelectInterface
         return new self(
             columns: self::normalizeColumns($columns),
             from: $this->from,
+            joins: $this->joins,
             where: $this->where,
+            group: $this->group,
+            having: $this->having,
+            quantifier: $this->quantifier,
             order: $this->order,
             fetchFirst: $this->fetchFirst,
             offset: $this->offset,
         );
+    }
+
+    #[Override]
+    public function combine(
+        SelectInterface $select,
+        SetOperator $operator,
+        ?Quantifier $quantifier = null,
+    ): Combine {
+        return new Combine($this, $select, $operator, $quantifier);
     }
 
     #[Override]
@@ -222,7 +266,11 @@ final readonly class Select implements SelectInterface
         return new self(
             columns: $this->columns,
             from: is_string($table) ? new Identifier($table) : $table,
+            joins: $this->joins,
             where: $this->where,
+            group: $this->group,
+            having: $this->having,
+            quantifier: $this->quantifier,
             order: $this->order,
             fetchFirst: $this->fetchFirst,
             offset: $this->offset,
@@ -250,6 +298,34 @@ final readonly class Select implements SelectInterface
         return $this->from;
     }
 
+    /**
+     * @return list<ExpressionInterface>
+     */
+    #[Override]
+    public function getGroup(): array
+    {
+        return $this->group;
+    }
+
+    #[Override]
+    public function getHaving(): ?PredicateInterface
+    {
+        return $this->having;
+    }
+
+    /**
+     * @return list<array{
+     *     table: ExpressionInterface|TableIdentifierInterface,
+     *     on: ?ExpressionInterface,
+     *     type: JoinType,
+     * }>
+     */
+    #[Override]
+    public function getJoins(): array
+    {
+        return $this->joins;
+    }
+
     #[Override]
     public function getOffset(): ?SqlInterface
     {
@@ -266,9 +342,87 @@ final readonly class Select implements SelectInterface
     }
 
     #[Override]
+    public function getQuantifier(): ?Quantifier
+    {
+        return $this->quantifier;
+    }
+
+    #[Override]
     public function getWhere(): ?PredicateInterface
     {
         return $this->where;
+    }
+
+    #[Override]
+    public function group(array $group): SelectInterface
+    {
+        return new self(
+            columns: $this->columns,
+            from: $this->from,
+            joins: $this->joins,
+            where: $this->where,
+            group: [...$this->group, ...self::normalizeGroup($group)],
+            having: $this->having,
+            quantifier: $this->quantifier,
+            order: $this->order,
+            fetchFirst: $this->fetchFirst,
+            offset: $this->offset,
+        );
+    }
+
+    #[Override]
+    public function having(PredicateInterface|array $predicate): SelectInterface
+    {
+        $normalized = self::normalizePredicate($predicate);
+        $having     = null === $this->having ? $normalized : PredicateSet::and($this->having, $normalized);
+
+        return new self(
+            columns: $this->columns,
+            from: $this->from,
+            joins: $this->joins,
+            where: $this->where,
+            group: $this->group,
+            having: $having,
+            quantifier: $this->quantifier,
+            order: $this->order,
+            fetchFirst: $this->fetchFirst,
+            offset: $this->offset,
+        );
+    }
+
+    #[Override]
+    public function join(
+        ExpressionInterface|TableIdentifierInterface|string $table,
+        ?ExpressionInterface $on = null,
+        JoinType $type = JoinType::Inner,
+    ): SelectInterface {
+        if (JoinType::Cross === $type && null !== $on) {
+            throw InvalidArgumentException::forUnexpectedJoinCondition($type->value);
+        }
+
+        if (JoinType::Cross !== $type && null === $on) {
+            throw InvalidArgumentException::forMissingJoinCondition($type->value);
+        }
+
+        return new self(
+            columns: $this->columns,
+            from: $this->from,
+            joins: [
+                ...$this->joins,
+                [
+                    'table' => is_string($table) ? new Identifier($table) : $table,
+                    'on'    => $on,
+                    'type'  => $type,
+                ],
+            ],
+            where: $this->where,
+            group: $this->group,
+            having: $this->having,
+            quantifier: $this->quantifier,
+            order: $this->order,
+            fetchFirst: $this->fetchFirst,
+            offset: $this->offset,
+        );
     }
 
     #[Override]
@@ -277,7 +431,11 @@ final readonly class Select implements SelectInterface
         return new self(
             columns: $this->columns,
             from: $this->from,
+            joins: $this->joins,
             where: $this->where,
+            group: $this->group,
+            having: $this->having,
+            quantifier: $this->quantifier,
             order: $this->order,
             fetchFirst: new FetchFirst($limit),
             offset: $this->offset,
@@ -290,7 +448,11 @@ final readonly class Select implements SelectInterface
         return new self(
             columns: $this->columns,
             from: $this->from,
+            joins: $this->joins,
             where: $this->where,
+            group: $this->group,
+            having: $this->having,
+            quantifier: $this->quantifier,
             order: $this->order,
             fetchFirst: $this->fetchFirst,
             offset: new Offset($offset),
@@ -307,8 +469,29 @@ final readonly class Select implements SelectInterface
         return new self(
             columns: $this->columns,
             from: $this->from,
+            joins: $this->joins,
             where: $this->where,
+            group: $this->group,
+            having: $this->having,
+            quantifier: $this->quantifier,
             order: self::normalizeOrder($order),
+            fetchFirst: $this->fetchFirst,
+            offset: $this->offset,
+        );
+    }
+
+    #[Override]
+    public function quantifier(Quantifier $quantifier): SelectInterface
+    {
+        return new self(
+            columns: $this->columns,
+            from: $this->from,
+            joins: $this->joins,
+            where: $this->where,
+            group: $this->group,
+            having: $this->having,
+            quantifier: $quantifier,
+            order: $this->order,
             fetchFirst: $this->fetchFirst,
             offset: $this->offset,
         );
@@ -322,13 +505,17 @@ final readonly class Select implements SelectInterface
     #[Override]
     public function where(PredicateInterface|array $predicate): SelectInterface
     {
-        $normalized = self::normalizeWhere($predicate);
+        $normalized = self::normalizePredicate($predicate);
         $where      = null === $this->where ? $normalized : PredicateSet::and($this->where, $normalized);
 
         return new self(
             columns: $this->columns,
             from: $this->from,
+            joins: $this->joins,
             where: $where,
+            group: $this->group,
+            having: $this->having,
+            quantifier: $this->quantifier,
             order: $this->order,
             fetchFirst: $this->fetchFirst,
             offset: $this->offset,

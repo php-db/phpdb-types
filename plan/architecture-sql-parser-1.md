@@ -16,19 +16,23 @@ This plan is R&D for phpdb 2.0 in the private `php-db/phpdb-parser` repository. 
 viability sandbox: design, names, and package layout may change direction freely, and nothing is
 published or promised as stable API. The goal is to prove the greenfield SQL layer viable: lexer,
 parser, AST, builder API, platform compilation contract, standard SQL renderer, and capability
-model. SQL-92 core is the mandatory baseline; SQL:1999 through SQL:2023 constructs are layered on
-top as optional capability-tagged features, and SQL:2023 is the accepted syntax surface and newest
-feature vocabulary rather than the required floor. The former `PhpDb\Sql\*` classes are redesigned
+model. The mandatory conformance floor is the SQL:2023 Common Profile defined in
+[docs/sql-2023-baseline.md](../docs/sql-2023-baseline.md); constructs outside the profile are
+optional capability-tagged features, and SQL:2023 remains the accepted syntax surface and feature
+vocabulary. SQL-92 is not the baseline. The former `PhpDb\Sql\*` classes are redesigned
 here as the AST and builder model. The 0.6.x builder, the old decorator platform, and
 `phpdb-sql92` are not carried forward.
 There is no compatibility bridge. Dialect packages supply the per-driver platform strategy.
 
-When viability is proven, Phase 8 creates branch `2.0.x` in `php-db/phpdb` and migrates the code
-and its git history there. Final paths, composer and autoload layout, core integration, and driver
+When viability is proven and `php-db/phpdb` 1.0 has been cut, Phase 8 migrates the code and its
+git history into `php-db/phpdb` branch `2.0.x`. Migration must not happen before the 1.0 cut so
+1.0 maintenance is not mixed with the 2.0 SQL rewrite; a `2.0.x` branch may exist beforehand as an
+inactive placeholder. Final paths, composer and autoload layout, core integration, and driver
 changes are made in that branch, preserving the history of both repositories.
 
-The governing design is in [docs/architecture.md](../docs/architecture.md). Every task below maps
-to that document.
+The governing design is in [docs/architecture.md](../docs/architecture.md), and the formal
+standard baseline is in [docs/sql-2023-baseline.md](../docs/sql-2023-baseline.md). Every task
+below maps to those documents.
 
 ## 1. Requirements & Constraints
 
@@ -41,9 +45,11 @@ to that document.
   `PlatformInterface`, `AbstractPlatform`, `CompiledStatement`, `ParameterContainer`,
   `Capabilities`, and `SqlFeature`.
 - **REQ-003**: Parser input is standard SQL syntax through SQL:2023 only; dialect SQL is output
-  only and is never parsed back. SQL-92 core (`SqlFeature::CORE`) is the mandatory conformance
-  baseline every platform must render; SQL:1999 through SQL:2023 constructs are optional
-  `SqlFeature` features that a platform supports, rewrites, or rejects via `Capabilities`.
+  only and is never parsed back. The SQL:2023 Common Profile (`docs/sql-2023-baseline.md`) is the
+  mandatory conformance baseline every platform must render natively or by deterministic rewrite;
+  constructs outside the Profile are optional `SqlFeature` features that a platform supports,
+  rewrites, or rejects via `Capabilities`. The broader SQL:1999 through SQL:2023 syntax remains
+  accepted as capability-tagged surface.
 - **REQ-004**: Compilation output is `CompiledStatement`, carrying SQL text with placeholders and a
   positional `ParameterContainer`. The new adapter path prepares and executes it.
 - **REQ-005**: Driver packages each own their root namespace: `phpdb-mysql` supplies
@@ -73,9 +79,10 @@ to that document.
 - **REQ-009**: There is no compatibility bridge and no shim accepting 0.6.x SQL objects. The 0.6.x
   and 2.0 lines are not mixed; a 2.0 install has one implementation of `PhpDb\Sql\*`, supplied by
   the parser code eventually migrated into phpdb.
-- **REQ-010**: Once viability is proven, create branch `2.0.x` in `php-db/phpdb` and migrate the
-  parser code and its git history there. Final paths, composer and autoload layout, removal of the
-  old SQL classes, and integration changes are applied in that branch.
+- **REQ-010**: Once viability is proven and `php-db/phpdb` 1.0 has been cut, migrate the parser
+  code and its git history into `php-db/phpdb` branch `2.0.x` (reusing or recreating the placeholder
+  branch after the 1.0 cut). Final paths, composer and autoload layout, removal of the old SQL
+  classes, and integration changes are applied in that branch.
 - **REQ-011**: Named adapters are supported in 2.0 through the retained
   `PhpDb\Container\AbstractAdapterInterfaceFactory` registered in `PhpDb\ConfigProvider` under
   `abstract_factories`, with entries under `PhpDb\ConfigProvider::NAMED_ADAPTER_KEY` (`adapters`).
@@ -162,9 +169,10 @@ to that document.
   `sqlite_version()`) cached on the connection; `capabilities` may override. Driver
   `Capabilities::forConnection()` inspects runtime facts; `phpdb-mysql` handles MariaDB as a
   capability flavor from the version string; MySQL `sql_mode` differences are normalized by
-  deterministic output. `SqlFeature::CORE` is the mandatory SQL-92 baseline; every SQL:1999
-  through SQL:2023 construct is an optional tagged feature; every optional AST node is checked
-  against `Capabilities`; `Capabilities::maxParameters()` is enforced.
+  deterministic output. `SqlFeature::CORE` and `SqlFeature::isBaseline()` define the mandatory
+  SQL:2023 Common Profile baseline; every non-profile construct is an optional tagged feature;
+  every non-profile AST node is checked against `Capabilities`; `Capabilities::maxParameters()` is
+  enforced.
 - **REQ-023**: `StatementParser::parse()` accepts exactly one statement with optional whitespace
   and at most one trailing semicolon; extra tokens throw `ParseException::forTrailingToken()`.
   Keywords use a reserved and non-reserved table; identifiers preserve spelling and quoted flag
@@ -190,16 +198,16 @@ to that document.
   `src/Polyfill/SortDirection.php` loaded through composer `files` autoload. No namespaced
   duplicate exists. Deprecate the php-db polyfill when the minimum PHP version reaches 8.6 and
   remove it in the next major release.
-- **REQ-028**: Schema support migrates from `webware/webware-phpdb` into `php-db/phpdb` 2.0 as
-  php-db-owned `PhpDb\SchemaInterface` and `PhpDb\SchemaFactory`; webware then drops its copies and
-  consumes phpdb. php-db must not add `require` or `require-dev` dependencies on any webware
-  package, and php-db tests must not import webware classes. `PhpDb\Sql\TableIdentifier` is
-  transitional and is expected to be replaced by the schema-aware identifier delivered with that
-  migrated implementation. `QueryBuilder`, AST nodes, and retained gateways accept a schema-aware
-  table identifier object rather than making `TableIdentifier` a final API. The migrated
-  implementation and its identifier preserve `getTable()`, `getSchema()`, `getPrefix()`,
-  `getSeparator()`, `getUnprefixedTable()`, `getTableAndSchema()`, and the `SEPARATOR` default used
-  by `SchemaFactory` and consumers.
+- **REQ-028**: Schema support is implemented in phpdb-parser R&D as php-db-owned
+  `PhpDb\SchemaInterface`, `PhpDb\SchemaFactory`, and the schema-aware `PhpDb\Sql\TableIdentifier`,
+  then carried into `php-db/phpdb` 2.0; webware then drops its copies and consumes phpdb. php-db
+  must not add `require` or `require-dev` dependencies on any webware package, and php-db tests
+  must not import webware classes. `SchemaFactory` returns `PhpDb\Sql\TableIdentifierInterface`;
+  `TableIdentifier` implements it. `QueryBuilder`, AST nodes, and retained gateways accept the
+  schema-aware table identifier contract. The implementation preserves `getTable()`, `getSchema()`,
+  `getPrefix()`, `getSeparator()`, `getUnprefixedTable()`, `getTableAndSchema()`, and the
+  `SEPARATOR` default used by `SchemaFactory` and consumers. No identifier class splits dotted
+  strings.
 - **REQ-029**: SQL types are one vocabulary. `PhpDb\Sql\TypeInterface` at the root is the single
   contract (standalone, not extending `SqlInterface`). Core `PhpDb\Sql\Type\*` descriptors are
   the 15 SQL-92 distinct base data types from ISO/IEC 9075:1992 clause 4.1, with clause 6.1
@@ -265,10 +273,11 @@ to that document.
   of phpdb core into this package, the historical namespace is reclaimed intact. No 0.6.x
   compatibility layer is built and no coexistence between 0.6.x and 2.0 SQL classes is required.
 - **CON-002**: Do not refactor or delete `phpdb-sql92`; it is outside the 2.x/3.x line.
-- **CON-003**: SQL-92 core is the conformance baseline (`SqlFeature::CORE`, mandatory on every
-  platform). SQL:2023 is the accepted syntax surface and newest feature vocabulary, not the
-  required floor; SQL:1999 through SQL:2023 constructs are capability-tagged and optional.
-  Removing the legacy `PhpDb\Adapter\Platform\Sql92` class does not remove SQL-92 as the baseline.
+- **CON-003**: The SQL:2023 Common Profile (`docs/sql-2023-baseline.md`) is the conformance
+  baseline (`SqlFeature::CORE` and `SqlFeature::isBaseline()`, mandatory on every platform).
+  SQL:2023 is the accepted syntax surface and feature vocabulary; constructs outside the Profile
+  are capability-tagged and optional. SQL-92 is not the baseline. Removing the legacy
+  `PhpDb\Adapter\Platform\Sql92` class does not change the standard baseline.
 - **CON-004**: No code generation for the parser and no runtime dependency outside PHP core.
 - **CON-005**: This repository is an R&D sandbox. Breaking changes, renames, and direction changes
   are allowed without BC notice, and nothing is published to Packagist from here.
@@ -399,7 +408,7 @@ to that document.
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
-| TASK-007 | Create `src/Argument/Identifier.php` holding one unquoted name with `getName(): string`, `src/Argument/QualifiedIdentifier.php` constructed only from an explicit list of `Identifier` parts with `getParts(): array`, and a transitional `src/TableIdentifier.php` supporting schema, table, prefix, and separator through explicit constructors, with the accessors required by the `SchemaFactory` contract migrating into php-db (`getTable()`, `getSchema()`, `getPrefix()`, `getSeparator()`, `getUnprefixedTable()`, `getTableAndSchema()`, `SEPARATOR`). Type-hint a schema-aware table identifier contract at AST, `QueryBuilder`, and gateway boundaries; `TableIdentifier` is the R&D implementation and may be replaced by the schema-aware identifier delivered with the phpdb-owned `SchemaInterface`/`SchemaFactory`. Parsing dotted strings is not provided on any identifier class. | ✅ | 2026-12-26 |
+| TASK-007 | Create `src/Argument/Identifier.php` holding one unquoted name with `getName(): string`, `src/Argument/QualifiedIdentifier.php` constructed only from an explicit list of `Identifier` parts with `getParts(): array`, and `src/TableIdentifier.php` supporting schema, table, prefix, and separator through explicit constructors, with the accessors required by `SchemaFactory` (`getTable()`, `getSchema()`, `getPrefix()`, `getSeparator()`, `getUnprefixedTable()`, `getTableAndSchema()`, `SEPARATOR`). Type-hint the schema-aware `TableIdentifierInterface` at AST, `QueryBuilder`, and gateway boundaries; `TableIdentifier` is the schema-aware implementation produced by `SchemaFactory`. Parsing dotted strings is not provided on any identifier class. | ✅ | 2026-12-26 |
 | TASK-008 | Create `src/Argument/Value.php` as the parameter node holding `mixed $value` and an optional `TypeInterface` descriptor instance, never a `class-string`. The `ParameterType` enum and `ParameterTypeMap` are removed; SQL types come from `TypeInterface` and `Type\*` (TASK-050). Add unit tests confirming arbitrary strings, objects, and SQL fragments remain encapsulated and expose no SQL string, that a `TypeInterface` descriptor instance is retained, and that the descriptor is preserved through compilation. | ✅ | 2026-12-26 |
 | TASK-009 | Create `src/Argument/Literal.php` with closed named constructors `fromInt(int $value)`, `fromBool(bool $value)`, `fromNull()`, and `fromValidatedNumeric(string $digits)` accepting only `/^[+-]?[0-9]+(\.[0-9]+)?$/`; no string factory exists. Create `src/Literal/TypedLiteral.php` wrapping a `(TypeInterface&ValueInterface)` value representation that supplies both descriptor and payload, with non-public constructor and parser-only factory; `Argument\Literal` produces this same typed literal representation. String literals render by doubling the single quote. Add `test/unit/Argument/LiteralTest.php` and `test/unit/Literal/LiteralTest.php` covering closed factories, rejection of string input to `Argument\Literal`, invalid numeric text, descriptor and payload validation, quote doubling, and non-public constructors. | | |
 | TASK-010 | Create `src/Expression.php` and `src/Literal.php` as the raw-SQL nodes with private constructors and static factories restricted to `src/TrustedSql.php` (`TrustedSql::expression(string $sql): Expression`, `TrustedSql::literal(string $sql): Literal`). Mark construction factories `@internal`. The Mago guard rules that forbid construction outside the allowlist are tracked by TASK-035. | ✅ | 2026-12-26 |
@@ -414,8 +423,8 @@ to that document.
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
-| TASK-012 | Create `src/SqlInterface.php` as the marker implemented by every statement and expression node, `src/Wildcard.php`, and `src/Select.php` and `src/Combine.php`. `Select` exposes fluent immutable methods with historical names `columns(array $columns, bool $prefixColumnsWithTable = true)`, `from(array\|string\|TableIdentifier $table)`, `join(...)`, `where(...)`, `group(...)`, `having(...)`, `order(mixed $order)` accepting expression nodes with the global `\SortDirection` enum (`Ascending` or `Descending`), `limit(int\|Argument\Literal $limit)`, `offset(int\|Argument\Literal $offset)`, `quantifier(...)`, and `combine(Select $select, string $type, string $modifier = '')`, each returning a new instance. Strings in identifying positions are one identifier; expression positions accept AST nodes only; aliases use array keys; `limit()` and `offset()` lower to standard `FetchFirst` and `Offset` nodes. | | |
-| TASK-013 | Create predicate nodes in `src/Predicate/`: `PredicateInterface`, `Operator`, `In`, `NotIn`, `Between`, `NotBetween`, `Like`, `NotLike`, `IsNull`, `IsNotNull`, `Exists`, and a boolean set node `PredicateSet` with `AND` and `OR` combinations. Value operands are wrapped in `Argument\Value` or `Argument\Literal` nodes; `In` expands an array into one `Argument\Value` per element; constructors reject raw string SQL fragments. | | |
+| TASK-012 | Create `src/SqlInterface.php` as the marker implemented by every statement and expression node, `src/Wildcard.php`, `src/Select.php`, `src/Combine.php`, and backed keyword enums `JoinType`, `Quantifier`, and `SetOperator`. `Select` exposes immutable `columns()`, `from()` for one identifier or table identifier, `join($table, ?ExpressionInterface $on, JoinType $type = JoinType::Inner)` with required ON conditions except for CROSS JOIN, `where()`, `group()`, `having()`, `order()` with the global `\SortDirection` enum, `limit()`, `offset()`, `quantifier()`, and `combine(SelectInterface $select, SetOperator $operator, ?Quantifier $quantifier = null): Combine`. Strings in identifying positions are one identifier; expression positions accept AST nodes only; aliases use array keys; `limit()` and `offset()` lower to standard `FetchFirst` and `Offset` nodes. `Combine` supports nested set expressions and platform rendering preserves grouping with parentheses. | ✅ | 2026-12-27 |
+| TASK-013 | Create predicate nodes in `src/Predicate/`: `PredicateInterface`, `Operator`, `In`, `NotIn`, `Between`, `NotBetween`, `Like`, `NotLike`, `IsNull`, `IsNotNull`, `Exists`, and a boolean set node `PredicateSet` with `AND` and `OR` combinations. Value operands are wrapped in `Argument\Value` or `Argument\Literal` nodes; `In` expands an array into one `Argument\Value` per element; constructors reject raw string SQL fragments. | ✅ | 2026-12-27 |
 | TASK-014 | Create DML nodes `src/Insert.php`, `src/Update.php`, and `src/Delete.php` using fluent immutable methods with historical names `values(array $values)`, `columns(array $columns)`, `set(array $set)`, `where(...)`, plus `DEFAULT` value support and row-value assignments. `returning` is excluded because it is not in the SQL:2023 version 1 scope. | | |
 | TASK-015 | Create DDL nodes `src/Ddl/CreateTable.php`, `src/Ddl/AlterTable.php`, `src/Ddl/DropTable.php`, `src/Ddl/Column/Column.php`, `src/Ddl/Constraint/PrimaryKey.php`, `src/Ddl/Constraint/UniqueKey.php`, `src/Ddl/Constraint/ForeignKey.php`, `src/Ddl/Constraint/Check.php`, and `src/Ddl/Index/Index.php`. A column declaration composes a `PhpDb\Sql\TypeInterface` descriptor (TASK-050) with name, nullability, default, and constraints instead of defining one column class per SQL type name; grouped column behavior uses traits where needed, and the driver platform renders the type spelling from the descriptor. | | |
 | TASK-016 | Add `test/unit/SelectTest.php`, `test/unit/InsertTest.php`, `test/unit/UpdateTest.php`, `test/unit/DeleteTest.php`, and `test/unit/Ddl/CreateTableTest.php` proving immutability, that predicate values become `Argument\Value`, that identifying strings are single identifiers, that SQL fragments are rejected in expression positions, that `limit()`/`offset()` emit standard nodes, and that no string value is ever stored as a raw node. | | |
@@ -423,8 +432,8 @@ to that document.
 ### Implementation Phase 4
 
 - GOAL-004: Implement the standard SQL lexer, expression parser, and statement parser for the
-  section 8 scope (SQL-92 core baseline plus tagged later-edition constructs), with source spans
-  and defensive limits.
+  section 8 scope (SQL:2023 Common Profile baseline plus tagged non-profile constructs), with
+  source spans and defensive limits.
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
@@ -438,14 +447,15 @@ to that document.
 
 ### Implementation Phase 5
 
-- GOAL-005: Implement the standard SQL platform (SQL-92 core baseline with optional tagged
-  later-edition constructs), the compilation pipeline, and the strategy and decorator contracts.
+- GOAL-005: Implement the standard SQL platform (SQL:2023 Common Profile baseline with optional
+  tagged non-profile constructs), the compilation pipeline, and the strategy and decorator
+  contracts.
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
 | TASK-024 | Create `src/Platform/PlatformInterface.php` with `getCapabilities(): Capabilities` and `compile(SqlInterface $sqlObject): CompiledStatement` only; no `getName()`. Create `src/Platform/PlatformDecoratorInterface.php` extending `PlatformInterface` with `setDecoratedPlatform(PlatformInterface $platform): void`. Add `src/Platform/PlatformFactoryInterface.php` for driver platform factories. | | |
-| TASK-025 | Create `src/Platform/AbstractPlatform.php`. Its `compile()` creates `CompileContext`, resolves positional and named `Argument\Placeholder` slots, dispatches by node class with `match` to one protected `process*` method per node type, renders AST structure with SQL-92 core as the mandatory baseline and tagged optional constructs in standard form, collects parameters through `CompileContext::addParameter()`, checks placeholder count and `maxParameters()`, and returns `CompiledStatement`. It imports no concrete `Type\*` class and performs no type-name or typed-literal rendering; those are protected hooks implemented by the concrete and driver platforms. Provide `quoteIdentifier(Argument\Identifier): string` and `quoteIdentifierChain(Argument\QualifiedIdentifier): string`; expose no value-quoting or name method. | | |
-| TASK-026 | Create concrete `src/Platform/Platform.php` extending `AbstractPlatform` as the extensible SQL-92 reference platform. It implements the SQL-92 base type renderings and typed-literal renderings behind the `AbstractPlatform` hooks, has no `getName()`, and is not `final` so driver platforms can extend it, override vendor spellings, and render their own `Type\*` classes. Create `src/Platform/RewritePlatform.php` and `src/Platform/AstRewriterInterface.php` for ordered AST-to-AST rewrites that delegate to the inner platform. `limit()`/`offset()` lowering produces standard `FetchFirst`/`Offset` nodes. | | |
+| TASK-025 | Create `src/Platform/AbstractPlatform.php`. Its `compile()` creates `CompileContext`, resolves positional and named `Argument\Placeholder` slots, dispatches by node class with `match` to one protected `process*` method per node type, renders AST structure with the SQL:2023 Common Profile as the mandatory baseline and non-profile tagged constructs in standard form, collects parameters through `CompileContext::addParameter()`, checks placeholder count and `maxParameters()`, and returns `CompiledStatement`. It imports no concrete `Type\*` class and performs no type-name or typed-literal rendering; those are protected hooks implemented by the concrete and driver platforms. Provide `quoteIdentifier(Argument\Identifier): string` and `quoteIdentifierChain(Argument\QualifiedIdentifier): string`; expose no value-quoting or name method. | | |
+| TASK-026 | Create concrete `src/Platform/Platform.php` extending `AbstractPlatform` as the extensible standard platform. It implements the SQL-92 reference base type renderings and typed-literal renderings behind the `AbstractPlatform` hooks, has no `getName()`, and is not `final` so driver platforms can extend it, override vendor spellings, and render their own `Type\*` classes. Create `src/Platform/RewritePlatform.php` and `src/Platform/AstRewriterInterface.php` for ordered AST-to-AST rewrites that delegate to the inner platform. `limit()`/`offset()` lowering produces standard `FetchFirst`/`Offset` nodes. | | |
 | TASK-027 | Create `src/Platform/GuardPlatform.php`. Before delegating, walk the AST and throw `UnsupportedFeatureException` for optional nodes whose `SqlFeature` is not in `getCapabilities()`; accept `CORE` nodes unconditionally; throw `InvalidArgumentException::forInvalidPlacement()` for `Argument\Value` in identifier or keyword positions and for bound values in non-bindable limits. | | |
 | TASK-028 | Add `test/unit/Platform/AbstractPlatformTest.php`, `test/unit/Platform/PlatformDecoratorTest.php`, and `test/unit/Platform/GuardPlatformTest.php` covering dispatch, positional and named placeholder binding, missing/extra binding errors, placeholder count and `maxParameters()`, quote-doubled string literals, typed literal and type-name rendering hooks, decorator delegation, `CORE` versus optional capability rejection, and invalid placement rejection. | | |
 
@@ -458,9 +468,11 @@ to that document.
 |------|-------------|-----------|------|
 | TASK-029 | In `phpdb-mysql`, which owns `PhpDb\Mysql\*`, create `PhpDb\Mysql\Sql\Platform` extending `PhpDb\Sql\Platform\Platform` with backtick identifier quoting, `?` placeholders, `CONCAT(...)` concatenation, typed literal syntax, MySQL type spellings, and MySQL function names. Add MySQL `PhpDb\Mysql\Sql\Type\*` and matching `Value\*` classes for later-edition and vendor types, rendered by this platform. Create `PhpDb\Mysql\Pdo\Connection` holding the typed `Pdo\Mysql` resource (REQ-030), and a MySQL factory that constructs `Pdo\Mysql` directly or via `PDO::connect()`. Create `PhpDb\Mysql\Sql\Capabilities` with `forVersion()` and `forConnection(DriverInterface $driver, ServerVersion $version)`, handling MySQL and MariaDB flavor from the version string, `maxParameters()` 65535, `PhpDb\Mysql\Sql\Rewriter\FetchFirstToLimit`, `PhpDb\Mysql\Sql\Rewriter\OffsetWithoutLimit`, and `PhpDb\Mysql\Container\SqlPlatformFactory`; register `platform_factories` mappings for `PhpDb\Mysql\Driver` and `Pdo\Mysql` in `PhpDb\Mysql\ConfigProvider` under `AdapterInterface::class` (no `PlatformInterface::class` alias). Do not add `ParameterTypeMap`; binding consumes each `Argument\Value` and its `TypeInterface` descriptor directly. | | |
 | TASK-030 | In `phpdb-pgsql`, which owns `PhpDb\Pgsql\*`, create `PhpDb\Pgsql\Sql\Platform` extending the core `Platform` with double-quote identifier quoting, `$1` placeholder output, typed literal syntax, PostgreSQL type spellings, and PostgreSQL function names; add PostgreSQL `Type\*` and `Value\*` classes rendered by this platform. Create `PhpDb\Pgsql\Pdo\Connection` holding the typed `Pdo\Pgsql` resource (REQ-030), expose PgSQL driver-specific PDO methods only through the driver package, and verify `$1` versus `?` placeholder behavior against the `Pdo\Pgsql` query parser. Create `PhpDb\Pgsql\Sql\Capabilities` with `forVersion()` and `forConnection()` reflecting `NULLS NOT DISTINCT` from 15, `ANY_VALUE` and underscore literals from 16, and `maxParameters()` 65535; and `PhpDb\Pgsql\Container\SqlPlatformFactory` registered in `PhpDb\Pgsql\ConfigProvider` `platform_factories` for per-adapter resolution including `Pdo\Pgsql`. | | |
-| TASK-031 | In `phpdb-sqlite`, which owns `PhpDb\Sqlite\*`, create `PhpDb\Sqlite\Sql\Platform` extending the core `Platform` with double-quote identifier quoting, `?` placeholders, typed literal syntax, SQLite type affinity mapping, and SQLite function names; add SQLite `Type\*` and `Value\*` classes rendered by this platform. Create `PhpDb\Sqlite\Pdo\Connection` holding the typed `Pdo\Sqlite` resource (REQ-030), with SQLite driver-specific PDO methods exposed only through the driver package. Create `PhpDb\Sqlite\Sql\Capabilities` with `forVersion()` and `forConnection()` reflecting the SQLite column of the research matrix, compile options, and `SQLITE_MAX_VARIABLE_NUMBER` / `maxParameters()`; and `PhpDb\Sqlite\Container\SqlPlatformFactory` registered in `PhpDb\Sqlite\ConfigProvider` `platform_factories` for per-adapter resolution including `Pdo\Sqlite`. | | |
-| TASK-032 | Add per-driver unit tests in each driver package under `test/unit/Sql/PlatformTest.php`, `test/unit/Sql/CapabilitiesTest.php`, `test/unit/Sql/RewriterTest.php`, and `test/unit/Container/SqlPlatformFactoryTest.php` asserting the factory builds a platform for a driver instance, `ServerVersion`, connection capabilities, explicit `server_version` and `capabilities` overrides, MariaDB flavor handling, rendering of driver `Type\*` and `Value\*` classes, and typed `Pdo\*` connection resources. Add a shared data provider in phpdb-parser `test/unit/Platform/CapabilityMatrixTest.php` asserting the Feature x Platform expectations from the research matrix, including MariaDB where applicable. | | |
+| TASK-031 | In `phpdb-sqlite`, which owns `PhpDb\Sqlite\*`, create `PhpDb\Sqlite\Sql\Platform` extending the core `Platform` with double-quote identifier quoting, `?` placeholders, typed literal syntax, SQLite type affinity mapping, and SQLite function names; add SQLite `Type\*` and `Value\*` classes rendered by this platform. Create `PhpDb\Sqlite\Pdo\Connection` holding the typed `Pdo\Sqlite` resource (REQ-030), with SQLite driver-specific PDO methods exposed only through the driver package. Create `PhpDb\Sqlite\Sql\Capabilities` with `forVersion()` and `forConnection()` reflecting `docs/platforms/sqlite.md`, compile options, and `SQLITE_MAX_VARIABLE_NUMBER` / `maxParameters()`; and `PhpDb\Sqlite\Container\SqlPlatformFactory` registered in `PhpDb\Sqlite\ConfigProvider` `platform_factories` for per-adapter resolution including `Pdo\Sqlite`. | | |
+| TASK-032 | Add per-driver unit tests in each driver package under `test/unit/Sql/PlatformTest.php`, `test/unit/Sql/CapabilitiesTest.php`, `test/unit/Sql/RewriterTest.php`, and `test/unit/Container/SqlPlatformFactoryTest.php` asserting the factory builds a platform for a driver instance, `ServerVersion`, connection capabilities, explicit `server_version` and `capabilities` overrides, MariaDB flavor handling, rendering of driver `Type\*` and `Value\*` classes, and typed `Pdo\*` connection resources. Add a shared data provider in phpdb-parser `test/unit/Platform/CapabilityMatrixTest.php` asserting the Feature x Platform expectations from `docs/sql-2023-baseline.md` and `docs/platforms/`, including MariaDB where applicable. | | |
 | TASK-052 | Across the three driver packages, implement REQ-030: typed `Pdo\Mysql`, `Pdo\Pgsql`, and `Pdo\Sqlite` connection resources and factories, `platform_factories` mappings for both phpdb driver and `Pdo\*` classes, extension availability checks, and tests for direct construction and `PDO::connect()` construction. Expose driver-specific PDO methods only through driver package APIs and verify PDO PgSQL placeholder handling against `Pdo\Pgsql`. | | |
+| TASK-053 | Implement REQ-028 schema support in phpdb-parser R&D now: `src/SchemaInterface.php` and `src/SchemaFactory.php` under `PhpDb\`, the schema-aware `src/TableIdentifier.php` and `TableIdentifierInterface.php`, `PhpDb\` PSR-4 autoload mapping, and tests for call-time, per-table, configured, enum, and backup precedence plus config/enum validation and `Select` compilation. `SchemaFactory` uses only PHP core and `PhpDb\Sql\Exception\InvalidArgumentException`; no Psl or webware dependency is added. | ✅ | 2026-12-27 |
+| TASK-054 | Align the SQL feature taxonomy and `Capabilities` with the formal SQL:2023 Common Profile in `docs/sql-2023-baseline.md`: redefine `SqlFeature::CORE` as the aggregate marker for the 98 common Core client-language features, add the 22 optional-profile feature cases plus `isBaseline()`, add cases for the 20 non-common Core features and missing non-profile optional features, and make `Capabilities::supports()` always accept baseline cases while gating all other cases. Update `CapabilitiesTest` and the baseline wording in `docs/architecture.md`, `docs/sql-2023-baseline.md`, and this plan. This supersedes the SQL-92 `CORE` mapping built in TASK-005. `GuardPlatform` and per-driver capability coverage remain in TASK-027 and TASK-029 through TASK-032. | ✅ | 2026-12-27 |
 
 ### Implementation Phase 7
 
@@ -477,23 +489,24 @@ to that document.
 
 ### Implementation Phase 8
 
-- GOAL-008: On a proven viability verdict, migrate the design into `php-db/phpdb` branch `2.0.x`
-  with history preserved and apply the required integration changes there.
+- GOAL-008: On a proven viability verdict and after `php-db/phpdb` 1.0 has been cut, migrate the
+  design into `php-db/phpdb` branch `2.0.x` with history preserved and apply the required
+  integration changes there.
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
-| TASK-038 | Review `docs/viability.md` with the owner. Proceed only when every requirement row passes and the owner approves migration. Record the approval date in `docs/viability.md`. | | |
-| TASK-039 | Create branch `2.0.x` in `php-db/phpdb` from the `0.6.x` default branch. Record the base commit hash in `docs/viability.md`. | | |
+| TASK-038 | Review `docs/viability.md` with the owner. Proceed only when every requirement row passes, the owner approves migration, and `php-db/phpdb` 1.0 has been cut. Record the approval date and the 1.0 release tag or commit in `docs/viability.md`. | | |
+| TASK-039 | Verify or recreate branch `2.0.x` in `php-db/phpdb` from the chosen post-1.0 base. A placeholder `2.0.x` branch may already exist at the same commit as `0.6.x`; do not migrate into it before 1.0 is cut. Record the base commit hash in `docs/viability.md`. | | |
 | TASK-040 | Import the `phpdb-parser` history into the `phpdb` `2.0.x` branch with a history-preserving method: a `git subtree` merge of the R&D repository or an equivalent merge commit that retains the R&D commit ancestry. Record the exact procedure and resulting merge commit hash in `docs/viability.md`. | | |
 | TASK-041 | In `phpdb` branch `2.0.x`, deliver the single `php-db/phpdb` package with `PhpDb\` mapped to `src/` and update `composer.json` autoload, scripts, and dependencies per REQ-024. Move parser source to final paths, remove old `PhpDb\Sql\*` classes, old decorators, and the old `PhpDb\Adapter\Platform\PlatformInterface`, `AbstractPlatform`, and `Sql92` classes, implement `PhpDb\Sql\QueryBuilder`, the execution bridge (`prepareStatement`, `executeStatement`, `createStatement(?CompiledStatement)`, `StatementInterface::setParameterContainer`, `prepare()`, `execute()`), remove raw string adapter and connection methods, `getHelpers()`, `PhpDb\Adapter\ParameterContainer`, `quoteValue`, `quoteTrustedValue`, and platform `getName()`, and update adapters, core execution, and driver packages to consume `CompiledStatement` and `TypeInterface` descriptors directly. | | |
 | TASK-042 | In `phpdb` branch `2.0.x`, implement `PhpDb\Adapter\Platform\PlatformResolver` reading the `platform_factories` registry contributed by driver `ConfigProvider` entries under `AdapterInterface::class`; the resolver maps driver class to `PhpDb\<Driver>\Container\SqlPlatformFactory` and passes driver, resolved `ServerVersion`, and capabilities. Retain and adapt named adapter support: `PhpDb\Container\AbstractAdapterInterfaceFactory` registered under `abstract_factories` in `PhpDb\ConfigProvider`, config entries under `PhpDb\ConfigProvider::NAMED_ADAPTER_KEY` (`adapters`), and the default `AdapterInterfaceFactory`; both use the resolver and no global `PlatformInterface::class` alias exists. Add tests for `ReadAdapter` and `WriteAdapter`, separate adapters and platform instances, per-adapter capabilities, `server_version` and `capabilities` overrides, resolution by service name, and absence of `PlatformInterface::getName()`. | | |
 | TASK-043 | In `phpdb` branch `2.0.x`, refactor `PhpDb\ResultSet\*` to generators and remove userland buffering: make `ResultSetInterface` extend `IteratorAggregate` and `Countable`; implement `AbstractResultSet::getIterator(): Traversable` as a fresh generator that maps each source row through `mapRow()`; remove `buffer()`, `isBuffered()`, `RowBufferState`, `$bufferedRows`, `HOLDS_MAPPED_ROWS`, the derived buffering booleans, and the manual `rewind`, `valid`, `next`, `key`, `current` methods and position fields. Preserve `initialize()`, clone, `getFieldCount()`, `toArray()`, `getDataSource()`, `count()` delegation, and row shapes for `ResultSet`, `ArrayResultSet`, `ObjectResultSet`, `HydratingResultSet`, and `RowPrototypeResultSet`. `HydratingResultSet` rehydrates per pass; the old same-object identity across passes is dropped. | | |
-| TASK-044 | In `phpdb` branch `2.0.x`, retain `PhpDb\TableGateway\*`, `PhpDb\RowGateway\*`, `PhpDb\Feature\FeatureInterface`, `PhpDb\Metadata\*`, driver `Metadata\Source`, and the Profiler (`PhpDb\Adapter\Profiler\*`) with historical namespaces. Adapt `AbstractTableGateway`, `TableGateway`, `AbstractRowGateway`, and `RowGateway` to use `QueryBuilder` or `AdapterInterface`, build migrated `PhpDb\Sql\*` AST nodes, compile through `PlatformInterface::compile()` to `CompiledStatement`, and execute through `prepareStatement`/`executeStatement`. Adapt `TableGateway\Feature\*` and `RowGateway\Feature\*` (`FeatureSet`, `AbstractFeature`, `EventFeature`, `GlobalAdapterFeature`, `MetadataFeature`, `PrimaryReplicaFeature`, `MasterSlaveFeature`, `RowGatewayFeature`, `SequenceFeature`) to the new contracts. Replace `SequenceFeature` platform-name branching and raw SQL with `SqlFeature` capabilities and AST-built statements. Adapt metadata sources to AST-built queries with `TrustedSql` fixed fragments inside drivers and `Argument\Identifier`/`Argument\Value` for runtime names and values. Adapt `ProfileShape` to carry compiled SQL and `ParameterContainer` on the execution path. Map read/write split features to named adapters where applicable. Type-hint the schema-aware table identifier contract (REQ-028), keep identifiers produced by the phpdb-owned `SchemaInterface`/`SchemaFactory` working through `QueryBuilder`, `Select`, `TableGateway`, `RowGateway`, and DDL, and record the final replacement of `TableIdentifier` in `docs/migration.md`. | | |
+| TASK-044 | In `phpdb` branch `2.0.x`, retain `PhpDb\TableGateway\*`, `PhpDb\RowGateway\*`, `PhpDb\Feature\FeatureInterface`, `PhpDb\Metadata\*`, driver `Metadata\Source`, and the Profiler (`PhpDb\Adapter\Profiler\*`) with historical namespaces. Adapt `AbstractTableGateway`, `TableGateway`, `AbstractRowGateway`, and `RowGateway` to use `QueryBuilder` or `AdapterInterface`, build migrated `PhpDb\Sql\*` AST nodes, compile through `PlatformInterface::compile()` to `CompiledStatement`, and execute through `prepareStatement`/`executeStatement`. Adapt `TableGateway\Feature\*` and `RowGateway\Feature\*` (`FeatureSet`, `AbstractFeature`, `EventFeature`, `GlobalAdapterFeature`, `MetadataFeature`, `PrimaryReplicaFeature`, `MasterSlaveFeature`, `RowGatewayFeature`, `SequenceFeature`) to the new contracts. Replace `SequenceFeature` platform-name branching and raw SQL with `SqlFeature` capabilities and AST-built statements. Adapt metadata sources to AST-built queries with `TrustedSql` fixed fragments inside drivers and `Argument\Identifier`/`Argument\Value` for runtime names and values. Adapt `ProfileShape` to carry compiled SQL and `ParameterContainer` on the execution path. Map read/write split features to named adapters where applicable. Type-hint the schema-aware table identifier contract (REQ-028), keep identifiers produced by the phpdb-owned `SchemaInterface`/`SchemaFactory` working through `QueryBuilder`, `Select`, `TableGateway`, `RowGateway`, and DDL, and record the carried-over `SchemaInterface`/`SchemaFactory`/`TableIdentifier` ownership in `docs/migration.md`. | | |
 | TASK-045 | Add and port regression tests for retained components in `phpdb` branch `2.0.x`: `test/unit/ResultSet/` and `test/integration/ResultSet/` for single pass over one-shot sources, repeated passes over arrays and natively buffered driver results, second-pass failure over unbuffered sources, row shapes, count, field count, empty source, and absence of a ResultSet buffer API; `test/unit/TableGateway/`, `test/unit/RowGateway/`, and integration tests for select/insert/update/delete, `RowGateway::save()`/`delete()`, `FeatureSet` hooks, `RowGatewayFeature` with `RowPrototypeResultSet`, `EventFeature`, `MetadataFeature`, `PrimaryReplicaFeature`, and `SequenceFeature`; named adapter tests with gateways in a read/write configuration. Add metadata source tests for each driver (AST compilation, identifier quoting, parameter binding, `MetadataFeature`, primary key discovery), profiler tests for `ProfileShape` SQL and parameters plus the traccio consumer contract, execution bridge tests, placeholder/literal tests, builder string tests, and capability/version detection tests required by REQ-017 through REQ-026, plus the schema-aware identifier tests in TEST-026. | | |
 | TASK-046 | In `phpdb` branch `2.0.x` and the driver packages, make `PhpDb\Adapter\Driver\ResultInterface` the single buffering owner: keep `buffer(): void` and `isBuffered(): bool` as the contract. mysqli uses native `store_result()` and `data_seek(0)` and throws when buffering is requested after iteration started; pgsql reports `isBuffered()` true and resets the fetch position on rewind; PDO uses a native mechanism where its driver provides one or throws a named unsupported-buffering exception instead of a silent no-op. Keep the `buffer_results` option flowing through driver and statement construction. Add driver Result buffering tests. | | |
 | TASK-047 | Implement native row prototype materialization in `phpdb` branch `2.0.x` and the driver packages per REQ-016: add `PhpDb\ResultSet\RowPrototypeConfig` carrying class name, constructor arguments, and the props-late choice per result; add `PhpDb\Adapter\Driver\RowPrototypeAwareInterface` with `useRowPrototype(RowPrototypeConfig): bool`; have `AbstractResultSet::initialize()` call it when the data source supports it and yield driver-returned objects directly when true, otherwise `mapRow()`. Pass configs only from per-result set or factory options, never global driver state. Evaluate PDO `FETCH_CLASS` with `constructorArgs` and optional `PDO::FETCH_PROPS_LATE` (default: properties before constructor; `FETCH_PROPS_LATE`: constructor before properties; no flag skips the constructor for `FETCH_CLASS`), mysqli `mysqli_result::fetch_object($class, $constructorArgs)` (always properties before constructor; no props-late flag), and pgsql `pg_fetch_object()` including its constructor order. Define compatibility rules by prototype shape, not by whether `populate()` exists. Because `populate()` is usually a proxy (for example `RowGateway::__set()` delegates to `offsetSet()`), verify whether each extension invokes the property write path for public properties and `__set()`/`offsetSet()` proxies when assigning fetched columns, and whether `RowGateway` constructor arguments (primary key, table, adapter) can be supplied safely per row or whether it stays on `mapRow()`. Keep ResultSet `mapRow()` for custom populate logic, inaccessible state without a write path, constructors that must not run or need per-row arguments, and Laminas Hydrator configurations. Fall back to ResultSet `mapRow()` for incompatible prototypes. Record per-driver constructor behavior in `docs/viability.md`. Document that native buffered re-iteration creates new objects, so cross-pass identity is not restored. Add per-driver tests for supported prototypes including `RowGateway` where viable, fallback, shared-driver prototype isolation, constructor order, and failure modes. | | |
 | TASK-048 | Run the full phpdb verification on branch `2.0.x`: `composer check`, unit and integration suites, driver platform tests, named adapter tests, ResultSet generator tests, driver buffering tests, native row prototype tests, retained gateway and feature tests, schema-aware identifier tests, and the live integration matrix for MySQL, MariaDB (where supported), PostgreSQL, and SQLite per REQ-025. Confirm the R&D commit ancestry is visible in `git log 2.0.x` and mark the R&D phase complete in `docs/viability.md`. | | |
-| TASK-049 | In `phpdb` branch `2.0.x`, migrate `PhpDb\SchemaInterface` and `PhpDb\SchemaFactory` from `webware/webware-phpdb` into phpdb with `PhpDb\` ownership. Preserve the existing contract: `SchemaInterface` marker for string-backed schema enums with unprefixed table-name case values and the `NAME` schema constant (`''` means connection default); `SchemaFactory` call-time and configured prefix, separator, schema, and backup precedence; and the accessor contract required by consumers (`getTable()`, `getSchema()`, `getPrefix()`, `getSeparator()`, `getUnprefixedTable()`, `getTableAndSchema()`, `SEPARATOR`). Make `SchemaFactory` return the schema-aware table identifier object accepted by `QueryBuilder`, AST nodes, gateways, and DDL. Record in `docs/migration.md` that webware drops its copies and consumes phpdb 2.x. Confirm phpdb `composer.json` contains no webware package in `require` or `require-dev` and no phpdb test imports a webware class. | | |
+| TASK-049 | In `phpdb` branch `2.0.x`, carry the already implemented phpdb-parser schema support (`src/SchemaInterface.php`, `src/SchemaFactory.php`, `src/TableIdentifier.php`, `src/TableIdentifierInterface.php`, and tests) into phpdb with `PhpDb\` ownership. Preserve the contract: `SchemaInterface` marker for string-backed schema enums with unprefixed table-name case values and the `NAME` schema constant (`''` means connection default); `SchemaFactory` call-time and configured prefix, separator, schema, and backup precedence; and the accessor contract required by consumers (`getTable()`, `getSchema()`, `getPrefix()`, `getSeparator()`, `getUnprefixedTable()`, `getTableAndSchema()`, `SEPARATOR`). Keep `SchemaFactory` returning the schema-aware `TableIdentifierInterface` implementation accepted by `QueryBuilder`, AST nodes, gateways, and DDL. Record in `docs/migration.md` that webware drops its copies and consumes phpdb 2.x. Confirm phpdb `composer.json` contains no webware package in `require` or `require-dev` and no phpdb test imports a webware class. | | |
 
 ## 3. Alternatives
 
@@ -503,6 +516,9 @@ to that document.
 - **ALT-002**: Keep the existing `PhpDb\Sql\*` builder implementations as the AST. Rejected
   because they are mutable, interleave rendering with state, and cannot represent SQL:2023
   constructs. Their class names migrate to this package, but their implementation is redesigned.
+  **Reopened for discussion under SEAM-001**: retaining the proven ergonomic public surface
+  while replacing its internals is a candidate; the rejection applies to keeping the old
+  implementations.
 - **ALT-003**: Keep the SQL classes in phpdb core and put the parser in a separate `PhpDb\Parser\`
   namespace. Rejected because 2.0 moves the SQL layer out of core into this package; duplicating
   the historical names or building a shim would contradict the greenfield goal.
@@ -517,6 +533,16 @@ to that document.
 - **ALT-007**: Parse MySQL and PostgreSQL SQL back into the AST. Rejected for version 1; standard
   SQL in, platform SQL out.
 
+### Open builder-surface seams
+
+The builder DX review recorded nine open decisions in `docs/architecture.md` section 13:
+SEAM-001 (public builder surface), SEAM-002 (qualified column construction), SEAM-003 (table
+aliases), SEAM-004 (ordering with `SortDirection`), SEAM-005 (predicate ergonomics), SEAM-006
+(join conditions), SEAM-007 (builder table binding), SEAM-008 (execution convenience), and
+SEAM-009 (public `Expression` construction). They are questions for decision, not settled
+alternatives. The inheritance-based `Value\*` model and public usability of `Expression` are
+fixed constraints.
+
 ## 4. Dependencies
 
 - **DEP-001**: PHP 8.4.1 or newer on every supported matrix leg.
@@ -526,12 +552,13 @@ to that document.
   this repository.
 - **DEP-003**: `phpunit/phpunit` and `infection/infection` as development dependencies.
 - **DEP-004**: Sibling repositories `phpdb-mysql`, `phpdb-pgsql`, and `phpdb-sqlite` for Phase 6.
-- **DEP-005**: The capability research matrix recorded in `docs/architecture.md` for Phase 6
-  data providers.
-- **DEP-006**: Migration handoff only, not a code dependency: after phpdb 2.0 delivers the
-  migrated `PhpDb\SchemaInterface` and `PhpDb\SchemaFactory` (TASK-049), `webware/webware-phpdb`
-  removes its copies and consumes phpdb 2.x. php-db must not add a `require` or `require-dev`
-  entry for any webware package, and no verification of the webware consumer is run from php-db.
+- **DEP-005**: The baseline and per-platform support snapshots in `docs/sql-2023-baseline.md` and
+  `docs/platforms/` for Phase 6 data providers.
+- **DEP-006**: Migration handoff only, not a code dependency: after phpdb 2.0 carries the
+  phpdb-parser implementations of `PhpDb\SchemaInterface`, `PhpDb\SchemaFactory`, and
+  `PhpDb\Sql\TableIdentifier` (TASK-049), `webware/webware-phpdb` removes its copies and consumes
+  phpdb 2.x. php-db must not add a `require` or `require-dev` entry for any webware package, and
+  no verification of the webware consumer is run from php-db.
 
 ## 5. Files
 
@@ -543,7 +570,7 @@ to that document.
   `src/Platform/Capabilities.php` (value types and capability model).
 - **FILE-004**: `src/ParameterContainer.php`, `src/CompiledStatement.php`, `src/Platform/CompileContext.php`.
 - **FILE-005**: `src/Argument/Identifier.php`, `src/Argument/QualifiedIdentifier.php`,
-  `src/TableIdentifier.php` (transitional, REQ-028), `src/Argument/Value.php`,
+  `src/TableIdentifier.php` (REQ-028), `src/Argument/Value.php`,
   `src/Argument/Placeholder.php`, `src/Argument/Literal.php`,
   `src/Literal/TypedLiteral.php` and `src/Literal/LiteralInterface.php`,
   `src/Expression.php`, `src/Literal.php`, `src/TrustedSql.php`.
@@ -599,10 +626,10 @@ to that document.
   `src/Platform/Capabilities.php`, `src/Keyword.php`, `phpdb-mysql/src/Sql/Capabilities.php`
   MariaDB flavor handling, `src/Polyfill/SortDirection.php`, and `docs/migration.md` (2.0 removal
   list).
-- **FILE-019**: phpdb 2.0 core schema files migrated from `webware/webware-phpdb`:
-  `src/SchemaInterface.php`, `src/SchemaFactory.php`, and the schema-aware table identifier
-  implementation, with tests under `test/unit/` and `test/integration/` importing phpdb classes
-  only.
+- **FILE-019**: php-db-owned schema files implemented in phpdb-parser R&D and carried into phpdb
+  2.0: `src/SchemaInterface.php`, `src/SchemaFactory.php`, `src/TableIdentifier.php`,
+  `src/TableIdentifierInterface.php`, with tests under `test/unit/Schema/` and tests under
+  `test/unit/` and `test/integration/` importing phpdb classes only after migration.
 
 ## 6. Testing
 
@@ -617,7 +644,8 @@ to that document.
 - **TEST-007**: Driver platform tests for MySQL, PostgreSQL, and SQLite emission, capability
   profiles, rewriters, typed `Pdo\*` connection resources and factory construction, and
   driver-specific PDO method access.
-- **TEST-008**: Capability matrix test data provider matching the published research matrix.
+- **TEST-008**: Capability matrix test data provider matching `docs/sql-2023-baseline.md` and
+  `docs/platforms/`.
 - **TEST-009**: Injection payload corpus test across every builder value position and platform.
 - **TEST-010**: Adversarial identifier quoting tests and placeholder-count invariant tests.
 - **TEST-011**: Mago guard fixture tests proving forbidden raw-node construction and SQL
@@ -665,12 +693,14 @@ to that document.
   rejection, and deferred-feature exceptions.
 - **TEST-025**: Live integration matrix against MySQL, MariaDB (where supported), PostgreSQL, and
   SQLite on wslc locally and Docker in CI.
-- **TEST-026**: Schema-aware table identifier tests: identifiers produced by the phpdb-owned
-  `PhpDb\SchemaFactory` flow through `QueryBuilder`, `Select`, `Insert`, `Update`, `Delete`,
-  `TableGateway`, `RowGateway`, and DDL without string splitting; all table identifier accessors
-  used by `SchemaFactory` and consumers are preserved; the schema-aware identifier seam is
-  replaceable by the migrated phpdb-owned implementation without touching AST or gateway call
-  sites. Tests import phpdb classes only, never webware classes.
+- **TEST-026**: Schema-aware table identifier tests: `SchemaFactory` precedence and validation
+  are covered in phpdb-parser R&D with `SchemaInterface`, `SchemaFactory`, and `TableIdentifier`
+  tests under `test/unit/Schema/` and `test/unit/TableIdentifierTest.php`, including a
+  factory-produced identifier flowing through `Select` compilation without string splitting.
+  After migration to phpdb 2.0 the same tests extend to `QueryBuilder`, `Insert`, `Update`,
+  `Delete`, `TableGateway`, `RowGateway`, and DDL; all table identifier accessors used by
+  `SchemaFactory` and consumers are preserved, and tests import phpdb classes only, never webware
+  classes.
 - **TEST-027**: SQL type vocabulary tests: core `Type\*` descriptors cover only the SQL-92 base
   types and implement `TypeInterface`; declaration attributes are retained; invalid lengths,
   decimal digits and scale, fractional seconds precision, and interval qualifier precision
@@ -685,7 +715,8 @@ to that document.
 - **RISK-002**: A hand-written parser can crash or hang on hostile input. Mitigation: maximum input
   length, token count, and nesting depth, plus fuzz corpus tests.
 - **RISK-003**: Driver capability profiles drift as vendors release versions. Mitigation: data
-  provider tests keyed by `ServerVersion`, with the matrix tracked in `docs/architecture.md`.
+  provider tests keyed by `ServerVersion`, with the baseline and per-platform snapshots tracked
+  in `docs/sql-2023-baseline.md` and `docs/platforms/`.
 - **RISK-004**: A developer bypasses the invariant by constructing raw nodes or interpolating
   values. Mitigation: private raw constructors, `TrustedSql` factory allowlist, Mago guard rules,
   and code review checklist item.
@@ -719,12 +750,12 @@ to that document.
   per-driver compatibility checks (including `RowGateway` where viable), constructor configuration
   through prototype options (`constructorArgs`, `FETCH_PROPS_LATE` on PDO), fallback to ResultSet
   mapping, tests in TEST-018, and explicit documentation.
-- **RISK-013**: Migrating `PhpDb\SchemaInterface`, `PhpDb\SchemaFactory`, and the schema-aware
-  table identifier from `webware/webware-phpdb` into php-db may ripple through AST, builder,
-  gateway, and factory type hints, or drift from the contract webware consumers rely on.
-  Mitigation: type-hint the schema-aware table identifier contract rather than the concrete
-  class, preserve the accessor and precedence contract in REQ-028 and TASK-049, keep php-db free
-  of webware dependencies per DEP-006, and cover the seam in TEST-026.
+- **RISK-013**: Carrying `PhpDb\SchemaInterface`, `PhpDb\SchemaFactory`, and the schema-aware
+  `TableIdentifier` into phpdb 2.0 may ripple through AST, builder, gateway, and factory type
+  hints, or drift from the contract webware consumers rely on. Mitigation: the implementation
+  now lives in phpdb-parser R&D with the contract tests, AST and builder type hints use
+  `TableIdentifierInterface`, the accessor and precedence contract is preserved in REQ-028 and
+  TASK-049, php-db remains free of webware dependencies per DEP-006, and TEST-026 covers the seam.
 - **ASSUMPTION-001**: The phpdb 2.0 branch removes its old `PhpDb\Sql\*` classes, incorporates
   the migrated parser code, and its adapters execute only prepared statements built from
   `CompiledStatement`.

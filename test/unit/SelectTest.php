@@ -6,15 +6,20 @@ namespace PhpDbTest\Sql;
 
 use PhpDb\Sql\Argument\Identifier;
 use PhpDb\Sql\Argument\Literal;
+use PhpDb\Sql\Argument\QualifiedIdentifier;
 use PhpDb\Sql\Argument\Value;
+use PhpDb\Sql\Combine;
 use PhpDb\Sql\Exception\InvalidArgumentException;
 use PhpDb\Sql\FetchFirst;
+use PhpDb\Sql\JoinType;
 use PhpDb\Sql\Offset;
 use PhpDb\Sql\Predicate\In;
 use PhpDb\Sql\Predicate\IsNull;
 use PhpDb\Sql\Predicate\Operator;
 use PhpDb\Sql\Predicate\PredicateSet;
+use PhpDb\Sql\Quantifier;
 use PhpDb\Sql\Select;
+use PhpDb\Sql\SetOperator;
 use PhpDb\Sql\TrustedSql;
 use PhpDb\Sql\Wildcard;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -52,6 +57,36 @@ final class SelectTest extends TestCase
     }
 
     #[Test]
+    public function itAppendsJoinsWithExplicitJoinTypesAndConditions(): void
+    {
+        $on = new Operator(new Identifier('orders.user_id'), '=', new Identifier('users.id'));
+
+        $select = Select::create()
+            ->from('users')
+            ->join('orders', $on, JoinType::Left)
+            ->join('profiles', null, JoinType::Cross);
+
+        static::assertCount(2, $select->getJoins());
+        static::assertSame(JoinType::Left, $select->getJoins()[0]['type']);
+        static::assertSame($on, $select->getJoins()[0]['on']);
+        static::assertSame('orders', $select->getJoins()[0]['table']->getName());
+        static::assertSame(JoinType::Cross, $select->getJoins()[1]['type']);
+        static::assertNull($select->getJoins()[1]['on']);
+    }
+
+    #[Test]
+    public function itCombinesRepeatedHavingCallsWithAnd(): void
+    {
+        $first  = Select::create()->having(['a' => 1]);
+        $second = $first->having(['b' => 2]);
+
+        static::assertInstanceOf(Operator::class, $first->getHaving());
+        static::assertInstanceOf(PredicateSet::class, $second->getHaving());
+        static::assertSame('AND', $second->getHaving()->getCombinator());
+        static::assertCount(2, $second->getHaving()->getPredicates());
+    }
+
+    #[Test]
     public function itCombinesRepeatedWhereCallsWithAnd(): void
     {
         $first  = Select::create()->where(['a' => 1]);
@@ -61,6 +96,21 @@ final class SelectTest extends TestCase
         static::assertInstanceOf(PredicateSet::class, $second->getWhere());
         static::assertSame('AND', $second->getWhere()->getCombinator());
         static::assertCount(2, $second->getWhere()->getPredicates());
+    }
+
+    #[Test]
+    public function itCreatesCombineNodesForSetOperations(): void
+    {
+        $left  = Select::create()->columns(['id'])->from('a');
+        $right = Select::create()->columns(['id'])->from('b');
+
+        $combine = $left->combine($right, SetOperator::Union, Quantifier::All);
+
+        static::assertInstanceOf(Combine::class, $combine);
+        static::assertSame($left, $combine->getLeft());
+        static::assertSame($right, $combine->getRight());
+        static::assertSame(SetOperator::Union, $combine->getOperator());
+        static::assertSame(Quantifier::All, $combine->getQuantifier());
     }
 
     #[Test]
@@ -74,6 +124,49 @@ final class SelectTest extends TestCase
         static::assertInstanceOf(Offset::class, $offset);
         static::assertSame(10, $fetchFirst->getCount());
         static::assertSame(20, $offset->getCount());
+    }
+
+    #[Test]
+    public function itNormalizesGroupEntriesAndAppendsRepeatedGroupCalls(): void
+    {
+        $qualified = new QualifiedIdentifier(new Identifier('users'), new Identifier('id'));
+
+        $select = Select::create()
+            ->group(['status', $qualified])
+            ->group(['created_at']);
+
+        static::assertCount(3, $select->getGroup());
+        static::assertSame('status', $select->getGroup()[0]->getName());
+        static::assertSame($qualified, $select->getGroup()[1]);
+        static::assertSame('created_at', $select->getGroup()[2]->getName());
+    }
+
+    #[Test]
+    public function itRecordsTheSelectQuantifier(): void
+    {
+        $select = Select::create()->quantifier(Quantifier::Distinct);
+
+        static::assertSame(Quantifier::Distinct, $select->getQuantifier());
+    }
+
+    #[Test]
+    public function itRejectsAJoinWithoutAnOnConditionForNonCrossJoins(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('INNER JOIN requires an ON condition.');
+
+        Select::create()->from('users')->join('orders');
+    }
+
+    #[Test]
+    public function itRejectsAnOnConditionForCrossJoins(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('CROSS JOIN does not accept an ON condition.');
+
+        Select::create()
+            ->from('users')
+            ->join('orders', new Operator(new Identifier('a'), '=', new Identifier('b')), JoinType::Cross);
     }
 
     #[Test]
@@ -120,6 +213,15 @@ final class SelectTest extends TestCase
         );
 
         Select::create()->order(['name' => 'DESC']);
+    }
+
+    #[Test]
+    public function itRejectsUnsupportedGroupEntries(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('GROUP BY entry of type "int" is not supported');
+
+        Select::create()->group([42]);
     }
 
     #[Test]

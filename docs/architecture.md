@@ -7,8 +7,10 @@ Applies to: php-db 2.x and 3.x
 ## 1. Purpose and boundaries
 
 This repository is R&D for phpdb 2.0: a viability prototype where the design can change direction
-freely. Once the design is proven viable, the code migrates into `php-db/phpdb` on branch `2.0.x`
-with git history preserved and is adapted there. `phpdb-parser` is not a published package. The 2.0
+freely. Once the design is proven viable and `php-db/phpdb` 1.0 has been cut, the code migrates
+into `php-db/phpdb` on branch `2.0.x` with git history preserved and is adapted there. Migration is
+deferred until after the 1.0 cut so 1.0 maintenance is not mixed with the 2.0 SQL rewrite; a
+`2.0.x` branch may exist beforehand as an inactive placeholder. `phpdb-parser` is not a published package. The 2.0
 delivery is the single `php-db/phpdb` package with the `PhpDb\` root mapped to `src/` (containing
 `Sql`, `Adapter`, `ResultSet`, `TableGateway`, `RowGateway`, `Metadata`, `Profiler`, `Container`,
 and `Feature`), and driver packages depend on `php-db/phpdb`.
@@ -23,17 +25,20 @@ The package owns:
 - the lexer, parser, and AST for the supported standard SQL surface up to SQL:2023
 - the `PhpDb\Sql\*` AST nodes and fluent construction API migrated from phpdb
 - `PlatformInterface`, the compilation strategy implemented by each driver package
-- `AbstractPlatform`, the standard SQL renderer shared by all platforms: SQL-92 core is the
-  mandatory baseline, and constructs added in later standard editions are optional tagged features
+- `AbstractPlatform`, the standard SQL renderer shared by all platforms: the SQL:2023 Common
+  Profile is the mandatory baseline, and constructs outside it are optional tagged features
 - `CompiledStatement`, the SQL text and parameter container produced by compilation
 - the capability model keyed by SQL feature ids
 
-SQL:2023 is the source of the accepted standard syntax and the newest feature ids, not the
-conformance baseline. SQL-92 core (`SqlFeature::CORE`) is the baseline every platform must render
-natively. SQL:1999 through SQL:2023 constructs are layered on top as optional `SqlFeature` nodes
-that a platform either supports, rewrites, or rejects through `GuardPlatform`. This also explains
-why the old `PhpDb\Adapter\Platform\Sql92` class is removed while SQL-92 remains the baseline: the
-class was the legacy adapter platform implementation, not the standard baseline itself.
+SQL:2023 is the source of the accepted standard syntax and feature vocabulary. The mandatory
+conformance floor is the [SQL:2023 Common Profile](sql-2023-baseline.md): the client-language and
+optional features common to the supported MySQL, MariaDB, PostgreSQL, and SQLite LTS releases.
+SQL-92 is not the baseline. Constructs outside the Common Profile are optional `SqlFeature` nodes
+that a platform either supports, rewrites, or rejects through `GuardPlatform`.
+`SqlFeature::isBaseline()` identifies `CORE` and the 22 optional-profile cases as mandatory; every
+other case is capability-gated. This also explains why the old
+`PhpDb\Adapter\Platform\Sql92` class is removed: the class was the legacy adapter platform
+implementation, not the standard baseline itself.
 
 The package does not own adapters, drivers, connections, result sets, table gateways, or row
 gateways. Those are retained in phpdb core with their historical names, consume `CompiledStatement`,
@@ -56,7 +61,7 @@ Historical names are retained at the root.
 |---|---|---|
 | Statements | `PhpDb\Sql\Select`, `Insert`, `Update`, `Delete`, `Combine` | migrated from phpdb, now immutable AST nodes |
 | Predicates | `PhpDb\Sql\Predicate\Operator`, `In`, `Between`, `Like`, `IsNull`, ... | migrated from phpdb |
-| Identifiers | `PhpDb\Sql\Argument\Identifier`, `PhpDb\Sql\TableIdentifier` | migrated from phpdb, now objects quoted by the platform; `TableIdentifier` is transitional and likely replaced by the schema-aware identifier of the `PhpDb\SchemaInterface`/`PhpDb\SchemaFactory` implementation migrated into php-db (section 12.10) |
+| Identifiers | `PhpDb\Sql\Argument\Identifier`, `PhpDb\Sql\TableIdentifier` | migrated from phpdb, now objects quoted by the platform; `TableIdentifier` is the schema-aware identifier produced by `PhpDb\SchemaFactory` (section 12.10) |
 | Bound parameters | `PhpDb\Sql\Argument\Value` | the only path for runtime values |
 | Typed non-parameter literals | `PhpDb\Sql\Argument\Literal` | closed builder factories for `int`, `bool`, `null`, and validated numeric text; produces typed literal nodes |
 | Raw SQL | `PhpDb\Sql\Expression`, `PhpDb\Sql\Literal` | trusted factories only |
@@ -67,7 +72,7 @@ Historical names are retained at the root.
 | Sort direction enum | `\SortDirection` (global) | built-in PHP 8.6 enum from RFC `enum SortDirection`; php-db supplies a verbatim polyfill for PHP 8.4.1 to 8.5, deprecated once the minimum PHP version reaches 8.6 |
 | DDL | `PhpDb\Sql\Ddl\CreateTable`, `AlterTable`, `DropTable`, `Column\Column`, `Constraint\*` | migrated from phpdb; columns compose a `TypeInterface`, not one column class per SQL type |
 | Platform strategy | `PhpDb\Sql\Platform\PlatformInterface` | new contract replacing the decorator platform |
-| Base platform | `PhpDb\Sql\Platform\AbstractPlatform` | structural SQL renderer; no concrete `Type\*` knowledge; SQL-92 core baseline, later-edition constructs tagged optional |
+| Base platform | `PhpDb\Sql\Platform\AbstractPlatform` | structural SQL renderer; no concrete `Type\*` knowledge; SQL:2023 Common Profile baseline, non-profile constructs tagged optional |
 | Standard platform | `PhpDb\Sql\Platform\Platform` | SQL-92 reference type and typed-literal renderings; extensible by driver platforms |
 | Driver platform | `PhpDb\Mysql\Sql\Platform`, `PhpDb\Pgsql\Sql\Platform`, `PhpDb\Sqlite\Sql\Platform` | each driver package owns type names, typed literal syntax, and its own `Type\*` and `Value\*` classes |
 | Platform decorator | `PhpDb\Sql\Platform\PlatformDecoratorInterface` | true decorator wrapping a platform |
@@ -178,9 +183,9 @@ constructed with an `AdapterInterface` and an optional schema-aware table identi
 table, and exposes immutable `select()`, `insert()`, `update()`, `delete()` methods returning AST
 nodes, `compile(SqlInterface $sqlObject): CompiledStatement`, `getAdapter()`, `getTable()`,
 `setTable()`, and `hasTable()`. A string table is one identifier and is never split on dots.
-Schema-qualified names use a schema-aware table identifier built from explicit parts; during R&D
-that type is `TableIdentifier`, which is transitional (section 12.10). TableGateway and RowGateway
-accept a `QueryBuilder` or an `AdapterInterface`.
+Schema-qualified names use a schema-aware table identifier built from explicit parts;
+`SchemaFactory` produces `TableIdentifier`, which implements `TableIdentifierInterface`
+(section 12.10). TableGateway and RowGateway accept a `QueryBuilder` or an `AdapterInterface`.
 
 The adapter and driver contracts accept compiled statements only:
 
@@ -248,9 +253,10 @@ Two decorators ship with the parser:
 
 `AbstractPlatform` renders AST structure only: node dispatch, SELECT clauses, predicate and list
 composition, aliases, placeholder formatting, and parameter collection. It imports no concrete
-`Type\*` class and renders no type name or typed literal. SQL-92 core is its mandatory output
-baseline; constructs from SQL:1999 through SQL:2023 are rendered in standard form when present and
-carry an optional `SqlFeature` tag. It has one protected `process*` method per node type, writes
+`Type\*` class and renders no type name or typed literal. The SQL:2023 Common Profile is its
+mandatory output baseline; constructs outside the profile are rendered in standard form when
+present and carry an optional `SqlFeature` tag. It has one protected `process*` method per node
+type, writes
 placeholders through a `CompileContext`, and has no value-quoting method.
 
 The concrete `PhpDb\Sql\Platform\Platform` provides the SQL-92 reference type and typed-literal
@@ -292,14 +298,15 @@ final class Platform extends StandardPlatform
 }
 ```
 
-`Capabilities` answers `supports(SqlFeature $feature): bool` and `maxParameters(): int`. SQL-92
-core is the baseline: `SqlFeature::CORE` covers mandatory SQL-92 constructs, every platform
-supports it, and `GuardPlatform` never rejects it. Every construct added by SQL:1999 through
-SQL:2023 is an optional `SqlFeature` case (for example `F292` for
-`UNIQUE NULLS NOT DISTINCT`, `T054` for `GREATEST` and `LEAST`, `T626` for `ANY_VALUE`, `T662` for underscore numeric literals,
-plus cases for CTEs, recursive CTEs, window functions, `FILTER`, grouping sets, `IS DISTINCT FROM`,
-and the other later-edition constructs). Every optional AST node carries its `SqlFeature` and is
-checked against the platform capability set, then supported, rewritten, or rejected.
+`Capabilities` answers `supports(SqlFeature $feature): bool` and `maxParameters(): int`. The
+SQL:2023 Common Profile is the baseline: `SqlFeature::CORE` is the aggregate marker for the 98
+common Core client-language features, `SqlFeature::isBaseline()` also marks the 22 optional-profile
+features, and `Capabilities::supports()` always accepts every baseline feature. `GuardPlatform`
+never rejects a baseline feature. Constructs outside the Profile are optional `SqlFeature` cases
+(for example `F292` for `UNIQUE NULLS NOT DISTINCT`, `T054` for `GREATEST` and `LEAST`, `T626` for
+`ANY_VALUE`, `T662` for underscore numeric literals, plus cases for `FILTER`, grouping sets,
+`MERGE`, and other non-profile constructs). Every non-profile AST node carries its `SqlFeature`
+and is checked against the platform capability set, then supported, rewritten, or rejected.
 
 Driver capability classes offer `forVersion(ServerVersion): Capabilities` and
 `forConnection(DriverInterface $driver, ServerVersion $version): Capabilities`. The connection
@@ -441,10 +448,12 @@ return [
 ## 8. Parser scope for version 1
 
 Input is standard SQL syntax through SQL:2023 only; platform dialect SQL is output only and never
-parsed back. The conformance baseline is SQL-92 core (`SqlFeature::CORE`): every platform must
-render SQL-92 core natively. Constructs added in SQL:1999 through SQL:2023 are accepted by the
+parsed back. The conformance baseline is the [SQL:2023 Common Profile](sql-2023-baseline.md)
+(`SqlFeature::CORE` and `SqlFeature::isBaseline()`): every platform must render every Profile
+feature natively or through a deterministic rewrite. Constructs outside the Profile are accepted by the
 parser and AST as optional, capability-tagged features; a platform supports, rewrites, or rejects
-them according to its `Capabilities`. SQL:2023 is the feature vocabulary, not the required floor.
+them according to its `Capabilities`. SQL:2023 is the syntax and feature vocabulary; the Common
+Profile is the required floor.
 
 ### Version 1 grammar
 
@@ -529,9 +538,9 @@ dialect clauses from the standard nodes.
 ### Builder structure strings
 
 - Identifying positions (table, schema, column, alias, constraint name) accept
-  `Argument\Identifier` or a schema-aware table identifier object (currently `TableIdentifier`;
-  see section 12.10 for the `SchemaInterface` direction). A plain `string` is exactly one
-  identifier name and is quoted as a whole; it is never split on dots, spaces, operators, or `AS`.
+  `Argument\Identifier` or a schema-aware table identifier object (`TableIdentifier`, produced by
+  `SchemaFactory`; section 12.10). A plain `string` is exactly one identifier name and is quoted
+  as a whole; it is never split on dots, spaces, operators, or `AS`.
   `schema.table` is one identifier with a dot in its name; qualified names require a table
   identifier built from explicit parts. `*` alone maps to a `Wildcard` node. Column aliases use
   the array key or explicit alias objects, not a string containing `AS`.
@@ -740,11 +749,11 @@ migrates into `php-db/phpdb` branch `2.0.x` with git history preserved.
 | `PhpDb\Sql\Predicate\*` | `PhpDb\Sql\Predicate\*`; every value operand is `Argument\Value` |
 | `PhpDb\Sql\Expression`, `Literal` | raw SQL nodes, parser-validated or built through `TrustedSql`; no `quoteValue` substitution |
 | `PhpDb\Sql\Argument\*` | typed argument nodes; values are parameters, identifiers are objects |
-| `PhpDb\Sql\TableIdentifier` | transitional schema-aware table identifier contract; likely replaced by the identifier of the phpdb-owned `PhpDb\SchemaInterface`/`PhpDb\SchemaFactory` migrated in from webware-phpdb; accessor contract preserved (section 12.10) |
+| `PhpDb\Sql\TableIdentifier` | schema-aware table identifier produced by the phpdb-owned `PhpDb\SchemaFactory`; implements `TableIdentifierInterface`; accessor contract preserved (section 12.10) |
 | `PhpDb\Sql\Ddl\*` | `PhpDb\Sql\Ddl\*` AST nodes rendered by platforms |
 | `PhpDb\Sql\Platform\*` | `PhpDb\Sql\Platform\*` strategy and true decorators; driver platforms live in driver packages; `PlatformInterface::getName()` is removed |
 | Historical statement facade (`PhpDb\Sql` class with `select()`, `insert()`, `update()`, `delete()`, `prepareStatementForSqlObject()`) | `PhpDb\Sql\QueryBuilder` with `select()`, `insert()`, `update()`, `delete()`, and `compile(SqlInterface): CompiledStatement`; no class named `Sql` is added under `PhpDb\Sql` |
-| `PhpDb\Adapter\Platform\PlatformInterface`, `Adapter\Platform\AbstractPlatform`, `Adapter\Platform\Sql92`, driver `AdapterPlatform` classes | removed as legacy classes; this does not remove SQL-92 as the baseline, which is `SqlFeature::CORE`. The single platform contract is `PhpDb\Sql\Platform\PlatformInterface`; identifier quoting for internals uses `AbstractPlatform::quoteIdentifier(Argument\Identifier)` |
+| `PhpDb\Adapter\Platform\PlatformInterface`, `Adapter\Platform\AbstractPlatform`, `Adapter\Platform\Sql92`, driver `AdapterPlatform` classes | removed as legacy classes; this does not remove the standard baseline, which is the SQL:2023 Common Profile (`SqlFeature::CORE` and `SqlFeature::isBaseline()`). The single platform contract is `PhpDb\Sql\Platform\PlatformInterface`; identifier quoting for internals uses `AbstractPlatform::quoteIdentifier(Argument\Identifier)` |
 | `PhpDb\Adapter\ParameterContainer` | removed; the single parameter container is `PhpDb\Sql\ParameterContainer` of `Argument\Value` nodes |
 | `AdapterInterface::query(string)`, `executeQuery(string)`, `prepareQuery(string)`, `createStatement(?string)`, `getHelpers()`, `ConnectionInterface::execute(string)` | removed; callers use `prepareStatement(CompiledStatement)` or `executeStatement(CompiledStatement)`; `StatementInterface::prepare()` and `execute()` take no SQL or parameter arguments |
 | `PhpDb\Container\AbstractAdapterInterfaceFactory`, `AdapterInterfaceFactory`, `PhpDb\Adapter\Platform\PlatformResolver` | retained; each adapter resolves its platform through the resolver, which maps driver class to `PhpDb\<Driver>\Container\SqlPlatformFactory` from the merged `platform_factories` config |
@@ -756,8 +765,8 @@ migrates into `php-db/phpdb` branch `2.0.x` with git history preserved.
 | `PhpDb\Adapter\Profiler\Profiler`, `ProfilerInterface`, `ProfilerAwareInterface` | retained; `ProfileShape` records compiled SQL and `ParameterContainer`; Tracy consumers read the same keys |
 
 `phpdb-sql92` is the old conformance platform package and is not migrated; it is not part of the
-2.x/3.x line. SQL-92 as the standard baseline remains, expressed as `SqlFeature::CORE` in the
-parser platform architecture.
+2.x/3.x line. The SQL standard baseline is the SQL:2023 Common Profile, expressed by
+`SqlFeature::CORE` and `SqlFeature::isBaseline()` in the parser platform architecture.
 
 ## 11. Verification and enforcement
 
@@ -873,8 +882,8 @@ The former open gaps are settled as follows. The normative details are in the re
 ### 12.3 Builder structure strings
 
 - A plain string in an identifying position is one identifier name, quoted whole and never split
-  on dots, spaces, operators, or `AS`. Qualified names require `TableIdentifier` or
-  `Argument\QualifiedIdentifier` built from parts. Bare `*` is the only wildcard shorthand.
+  on dots, spaces, operators, or `AS`. Qualified names require the schema-aware `TableIdentifier`
+  or `Argument\QualifiedIdentifier` built from parts. Bare `*` is the only wildcard shorthand.
 - Expression positions accept AST nodes only. Builder methods do not parse string fragments.
   Developer-authored SQL goes through `ExpressionParser::parseExpression()` or
   `TrustedSql::expression()`; runtime strings in expression positions are rejected unless wrapped
@@ -917,11 +926,12 @@ The former open gaps are settled as follows. The normative details are in the re
   runtime profile facts. `phpdb-mysql` treats MariaDB as a flavor of its MySQL capability set
   selected from the detected version string. MySQL `sql_mode` differences are normalized by
   deterministic output (backticks, `CONCAT(...)`, quote doubling) rather than capability checks.
-- SQL-92 core is the mandatory baseline (`SqlFeature::CORE`, never rejected, every platform
-  supports it). SQL:2023 supplies the newest feature ids and syntax, but SQL:1999 through SQL:2023
-  constructs are optional capability-tagged features, including CTEs, recursive CTEs, windows,
-  `FILTER`, grouping sets, and `IS DISTINCT FROM`. Every optional AST node is tagged and checked
-  against `Capabilities`; `Capabilities` also exposes `maxParameters()`.
+- The SQL:2023 Common Profile is the mandatory baseline (`SqlFeature::CORE` and
+  `SqlFeature::isBaseline()`, never rejected, every platform supports it). SQL:2023 supplies the
+  syntax and feature vocabulary; constructs outside the Profile are optional capability-tagged
+  features, including features that some engines support only natively, such as `FILTER`, grouping
+  sets, and `MERGE`. Every non-profile AST node is tagged and checked against `Capabilities`;
+  `Capabilities` also exposes `maxParameters()`.
 
 ### 12.7 Grammar and type coverage
 
@@ -973,31 +983,30 @@ The former open gaps are settled as follows. The normative details are in the re
 
 ### 12.10 Table identifiers, `SchemaInterface`, and `SchemaFactory`
 
-- Schema support migrates from `webware/webware-phpdb` into `php-db/phpdb` 2.0. `PhpDb\SchemaInterface`
-  and `PhpDb\SchemaFactory` become php-db-owned code under `PhpDb\`. After the migration, webware
-  drops its copies and consumes the php-db implementation. This is a one-way migration into
-  php-db, not a dependency on webware: no webware package appears in php-db `require`,
-  `require-dev`, or test imports.
-- The contract being migrated is: `PhpDb\SchemaInterface` is a marker for string-backed enums
-  whose case values are unprefixed table names and whose `NAME` constant is the shared schema
-  identifier, with an empty string meaning the connection default. `PhpDb\SchemaFactory` resolves
-  call-time and configured prefix, separator, schema, and backup overrides and returns the
-  schema-aware table identifier used by `QueryBuilder`, `Select`, `Insert`, `Update`, `Delete`,
-  `TableGateway`, `RowGateway`, and DDL. It currently returns `PhpDb\Sql\TableIdentifier`.
-- `PhpDb\Sql\TableIdentifier` is transitional. It is expected to be replaced by the schema-aware
-  identifier delivered with the php-db-owned `SchemaInterface`/`SchemaFactory` implementation.
-  The replacement must preserve the table identifier accessors used by `SchemaFactory` and
-  consumers: `getTable()`, `getSchema()`, `getPrefix()`, `getSeparator()`,
-  `getUnprefixedTable()`, `getTableAndSchema()`, and the `SEPARATOR` default.
-- The schema-aware type hint is `PhpDb\Sql\TableIdentifierInterface`; the prototype
-  `TableIdentifier` implements it. `PhpDb\Sql\ExpressionInterface`, extending `SqlInterface`,
-  marks value-producing expression nodes.
-- The 2.0 parser and core accept that schema-aware table identifier object as a table position.
-  The final identifier class name is deferred to the 2.0 migration, but the contract seam is fixed
-  now: `QueryBuilder`, the AST, and retained gateways type-hint the schema-aware table identifier
-  contract, not `TableIdentifier` as a final class. Tests cover identifiers produced by the
-  phpdb-owned `SchemaFactory` flowing through `QueryBuilder`, `Select`, `TableGateway`,
-  `RowGateway`, and DDL without string splitting, using phpdb classes only.
+- Schema support is implemented in phpdb-parser R&D as php-db-owned code under `PhpDb\` and is
+  carried into `php-db/phpdb` 2.0. After that migration webware drops its copies and consumes the
+  php-db implementation. No webware package appears in php-db `require`, `require-dev`, or test
+  imports.
+- `PhpDb\SchemaInterface` is a marker for string-backed enums whose case values are unprefixed
+  table names and whose `NAME` constant is the shared schema identifier, with an empty string
+  meaning the connection default.
+- `PhpDb\SchemaFactory` resolves call-time and configured prefix, separator, schema, and backup
+  overrides and returns `PhpDb\Sql\TableIdentifierInterface` (`TableIdentifier` is the concrete
+  implementation) for use by `QueryBuilder`, `Select`, `Insert`, `Update`, `Delete`,
+  `TableGateway`, `RowGateway`, and DDL. Configuration accepts only the seven documented keys with
+  non-empty string values or string maps; unknown keys, empty values, and non-string enum case
+  values throw `PhpDb\Sql\Exception\InvalidArgumentException`. `Psl\Type` is not carried into
+  php-db because of `CON-004`.
+- `PhpDb\Sql\TableIdentifier` is the schema-aware identifier produced by `SchemaFactory`. It
+  preserves the accessors used by `SchemaFactory` and consumers: `getTable()`, `getSchema()`,
+  `getPrefix()`, `getSeparator()`, `getUnprefixedTable()`, `getTableAndSchema()`, and the
+  `SEPARATOR` default. No identifier class splits dotted strings.
+- `PhpDb\Sql\TableIdentifierInterface` is the type hint used by AST nodes, builders, and gateways.
+  `PhpDb\Sql\ExpressionInterface`, extending `SqlInterface`, marks value-producing expression
+  nodes.
+- Tests cover factory precedence and validation, and identifiers produced by `SchemaFactory`
+  flowing through `Select` compilation without string splitting using phpdb classes only. The
+  QueryBuilder, gateway, and DDL flows join that coverage when those components land.
 
 ### 12.11 SQL type vocabulary
 
@@ -1117,3 +1126,42 @@ final class Varchar extends \PhpDb\Sql\Type\Varchar
 - `Psl\Type` is not adopted by this layer: its types validate PHP runtime values and carry no
   SQL declaration attributes. The PHP minimum is 8.4.1 for property hooks and `CON-004` (no
   runtime dependency outside PHP core) stands.
+
+## 13. Open builder seams for decision
+
+These seams were recorded during the builder DX review. They are open questions, not normative
+decisions. The inheritance-based `Value\*` model and the requirement that `Expression` remain
+publicly usable are constraints on these decisions, not options.
+
+- **SEAM-001: Public builder surface.** Decide whether the 2.0 public builder is the AST-first
+  `QueryBuilder` surface or borrows the proven phpdb builder surface on the new internals.
+  Explicit multi-table AST code is acceptable and already matches existing usage, so node
+  construction itself is not a blocker. Either surface keeps typed argument nodes and the
+  injection boundary.
+- **SEAM-002: Qualified column construction.** Plain strings are whole identifiers and dotted
+  strings are never split. Decide whether to add an explicit-parts helper such as
+  `QualifiedIdentifier::fromParts('users', 'id')` or a table-scoped column helper, or require
+  manual `Identifier` composition.
+- **SEAM-003: Table aliases.** Decide how aliases are expressed on `from()` and `join()`: an
+  explicit alias object or parameter, the historical alias-keyed array form, or no alias in the
+  builder.
+- **SEAM-004: Ordering with `SortDirection`.** Decide the shape for pairing a qualified
+  expression with a direction. The current `order()` accepts string keys mapped to
+  `SortDirection` or bare expression nodes, not `(qualified expression, direction)` pairs.
+- **SEAM-005: Predicate ergonomics.** Decide whether to add fluent predicate or closure helpers
+  for `>=`, `BETWEEN`, `LIKE`, `OR`, and similar conditions, and ensure `where()`, `group()`,
+  and `having()` share the same vocabulary. Array `where()` currently covers equality, null, and
+  `IN` only.
+- **SEAM-006: Join conditions.** Decide how everyday `ON` predicates are expressed without
+  manual node trees: a fluent predicate helper, a parsed expression, or an explicit trusted
+  expression fragment.
+- **SEAM-007: Builder table binding.** Define how a table supplied to `QueryBuilder` applies to
+  `select()`, `insert()`, `update()`, and `delete()`, how `from()` interacts with `setTable()`,
+  and what `hasTable()` means for each statement type.
+- **SEAM-008: Execution convenience.** Decide whether to add a terminal convenience for
+  `compile()` plus `executeStatement()` while keeping driver execution restricted to
+  `CompiledStatement`.
+- **SEAM-009: Public `Expression` construction.** Keep `Expression` publicly usable. Decide its
+  trust model: public trusted raw node, parsed expression AST with bound arguments, or both.
+  Values enter only through typed arguments and placeholders. The same question applies to any
+  raw `Literal` node retained in the public API.

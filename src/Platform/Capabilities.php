@@ -11,6 +11,9 @@ use function array_values;
 use function in_array;
 
 /**
+ * A capability profile: the SQL:2023 Common Profile is always supported, and the listed features
+ * add support for gated constructs outside the profile.
+ *
  * @api
  */
 final readonly class Capabilities implements CapabilitiesInterface
@@ -43,7 +46,7 @@ final readonly class Capabilities implements CapabilitiesInterface
     #[Override]
     public function supports(SqlFeature $feature): bool
     {
-        return SqlFeature::CORE === $feature
+        return $feature->isBaseline()
             || in_array(
                 needle: $feature,
                 haystack: $this->features,

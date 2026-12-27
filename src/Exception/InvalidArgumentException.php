@@ -150,6 +150,23 @@ final class InvalidArgumentException extends BaseInvalidArgumentException implem
         return new self($message);
     }
 
+    public static function forInvalidSchemaConfigKey(string $key): InvalidArgumentExceptionInterface
+    {
+        return new self(sprintf('Schema configuration key "%s" is not supported.', $key));
+    }
+
+    public static function forInvalidSchemaConfigValue(
+        string $key,
+        string $expected,
+    ): InvalidArgumentExceptionInterface {
+        return new self(sprintf('Schema configuration key "%s" must be %s.', $key, $expected));
+    }
+
+    public static function forInvalidSchemaEnumValue(string $given): InvalidArgumentExceptionInterface
+    {
+        return new self(sprintf('Schema enum case value must be a non-empty string; %s given.', $given));
+    }
+
     public static function forInvalidServerVersion(string $version): InvalidArgumentExceptionInterface
     {
         return new self(sprintf('Invalid server version "%s"; expected major.minor.patch.', $version));
@@ -183,6 +200,11 @@ final class InvalidArgumentException extends BaseInvalidArgumentException implem
     public static function forMissingBinding(string $placeholder): InvalidArgumentExceptionInterface
     {
         return new self(sprintf('No value is bound to placeholder "%s".', $placeholder));
+    }
+
+    public static function forMissingJoinCondition(string $joinType): InvalidArgumentExceptionInterface
+    {
+        return new self(sprintf('%s requires an ON condition.', $joinType));
     }
 
     public static function forNegativeOffset(int $offset): InvalidArgumentExceptionInterface
@@ -223,10 +245,23 @@ final class InvalidArgumentException extends BaseInvalidArgumentException implem
         ));
     }
 
+    public static function forUnexpectedJoinCondition(string $joinType): InvalidArgumentExceptionInterface
+    {
+        return new self(sprintf('%s does not accept an ON condition.', $joinType));
+    }
+
     public static function forUnsupportedColumnValue(string $type): InvalidArgumentExceptionInterface
     {
         return new self(sprintf(
             'Column of type "%s" is not supported; use an expression node or an identifier string.',
+            $type,
+        ));
+    }
+
+    public static function forUnsupportedGroupValue(string $type): InvalidArgumentExceptionInterface
+    {
+        return new self(sprintf(
+            'GROUP BY entry of type "%s" is not supported; use an expression node or an identifier string.',
             $type,
         ));
     }

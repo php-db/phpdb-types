@@ -8,11 +8,10 @@ use Override;
 use PhpDb\Sql\Exception\InvalidArgumentException;
 
 /**
- * Transitional schema-aware table identifier mirroring the historical phpdb accessor contract.
+ * Schema-aware table identifier produced by {@see \PhpDb\SchemaFactory}.
  *
- * The final 2.0 identifier is expected to come from the schema support migrating into php-db
- * (docs/architecture.md section 12.10). AST nodes, the query builder, and gateways type-hint
- * {@see TableIdentifierInterface}, not this class.
+ * AST nodes, builders, and gateways type-hint {@see TableIdentifierInterface}, not this class
+ * (docs/architecture.md section 12.10).
  *
  * @api
  */

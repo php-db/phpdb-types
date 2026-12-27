@@ -30,10 +30,10 @@ use function get_debug_type;
 use function is_string;
 
 /**
- * Standard SQL platform: renders SQL-92 core natively and later-edition constructs in standard
- * form, bounded by the supplied capability set. Concrete and driver platforms extend this class
- * to override token-level spellings, type names, and typed literal rendering for their own
- * `PhpDb\<Driver>\Sql\Type\*` classes.
+ * Standard SQL platform: renders the SQL:2023 Common Profile natively and constructs outside the
+ * profile in standard form, bounded by the supplied capability set. Concrete and driver platforms
+ * extend this class to override token-level spellings, type names, and typed literal rendering
+ * for their own `PhpDb\<Driver>\Sql\Type\*` classes.
  *
  * @api
  */

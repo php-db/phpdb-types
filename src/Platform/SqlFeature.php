@@ -5,12 +5,39 @@ declare(strict_types=1);
 namespace PhpDb\Sql\Platform;
 
 /**
+ * SQL feature identifiers for the capability model.
+ *
+ * `CORE` is the aggregate marker for the 98 common Core client-language features of the SQL:2023
+ * Common Profile. `isBaseline()` identifies every mandatory Common Profile feature, including the
+ * 22 optional-profile features. Every other case is a capability-gated feature outside the
+ * profile.
+ *
  * @api
  * @mago-expect lint:too-many-enum-cases
  */
 enum SqlFeature: string
 {
     case CORE = 'CORE';
+
+    case CTE_IN_SUBQUERY = 'CTE_IN_SUBQUERY';
+
+    case WITH_INSERT = 'WITH_INSERT';
+
+    case WINDOW_FRAME_ROWS = 'WINDOW_FRAME_ROWS';
+
+    case WINDOW_FRAME_RANGE = 'WINDOW_FRAME_RANGE';
+
+    case FETCH_FIRST = 'FETCH_FIRST';
+
+    case OFFSET_ROWS = 'OFFSET_ROWS';
+
+    case INTERSECT = 'INTERSECT';
+
+    case NATURAL_JOIN = 'NATURAL_JOIN';
+
+    case JOIN_USING = 'JOIN_USING';
+
+    case INSERT_SELECT = 'INSERT_SELECT';
 
     case F292 = 'F292';
 
@@ -102,7 +129,7 @@ enum SqlFeature: string
 
     case QUANTIFIED_SUBQUERY = 'QUANTIFIED_SUBQUERY';
 
-    case COLLATE = 'COLLATE';
+    case COLLATE_CLAUSE = 'COLLATE_CLAUSE';
 
     case AT_TIME_ZONE = 'AT_TIME_ZONE';
 
@@ -137,4 +164,87 @@ enum SqlFeature: string
     case FETCH_PERCENT = 'FETCH_PERCENT';
 
     case SQL_PSM = 'SQL_PSM';
+
+    case INTERSECT_ALL = 'INTERSECT_ALL';
+
+    case EXCEPT_ALL = 'EXCEPT_ALL';
+
+    case FULL_OUTER_JOIN = 'FULL_OUTER_JOIN';
+
+    case RETURNING = 'RETURNING';
+
+    case JSON_VALUE = 'JSON_VALUE';
+
+    case JSON_OBJECT = 'JSON_OBJECT';
+
+    case E051_09 = 'E051-09';
+
+    case E061_07 = 'E061-07';
+
+    case E061_12 = 'E061-12';
+
+    case E141_07 = 'E141-07';
+
+    case E141_08 = 'E141-08';
+
+    case E141_10 = 'E141-10';
+
+    case F031_03 = 'F031-03';
+
+    case F031_13 = 'F031-13';
+
+    case F031_16 = 'F031-16';
+
+    case F031_19 = 'F031-19';
+
+    case F051_01 = 'F051-01';
+
+    case F051_02 = 'F051-02';
+
+    case F051_03 = 'F051-03';
+
+    case F051_04 = 'F051-04';
+
+    case F051_05 = 'F051-05';
+
+    case F221 = 'F221';
+
+    case F311_01 = 'F311-01';
+
+    case F311_04 = 'F311-04';
+
+    case F311_05 = 'F311-05';
+
+    case F481 = 'F481';
+
+    public function isBaseline(): bool
+    {
+        return match ($this) {
+            self::CORE,
+            self::CTE,
+            self::RECURSIVE_CTE,
+            self::CTE_IN_SUBQUERY,
+            self::WITH_INSERT,
+            self::WINDOW_FUNCTION,
+            self::NAMED_WINDOW,
+            self::WINDOW_FRAME_ROWS,
+            self::WINDOW_FRAME_RANGE,
+            self::IS_DISTINCT_FROM,
+            self::IS_TRUTH_VALUE,
+            self::BOOLEAN_LITERAL,
+            self::COLLATE_CLAUSE,
+            self::OFFSET_FETCH,
+            self::FETCH_FIRST,
+            self::OFFSET_ROWS,
+            self::INTERSECT,
+            self::NATURAL_JOIN,
+            self::JOIN_USING,
+            self::INSERT_DEFAULT_VALUES,
+            self::MULTI_ROW_VALUES,
+            self::INSERT_SELECT,
+            self::ROW_CONSTRUCTOR,
+                => true,
+            default => false,
+        };
+    }
 }

@@ -24,6 +24,12 @@ interface SelectInterface extends SqlInterface
      */
     public function columns(array $columns): SelectInterface;
 
+    public function combine(
+        SelectInterface $select,
+        SetOperator $operator,
+        ?Quantifier $quantifier = null,
+    ): Combine;
+
     public function from(ExpressionInterface|TableIdentifierInterface|string $table): SelectInterface;
 
     /**
@@ -35,6 +41,22 @@ interface SelectInterface extends SqlInterface
 
     public function getFrom(): ExpressionInterface|TableIdentifierInterface|null;
 
+    /**
+     * @return list<ExpressionInterface>
+     */
+    public function getGroup(): array;
+
+    public function getHaving(): ?PredicateInterface;
+
+    /**
+     * @return list<array{
+     *     table: ExpressionInterface|TableIdentifierInterface,
+     *     on: ?ExpressionInterface,
+     *     type: JoinType,
+     * }>
+     */
+    public function getJoins(): array;
+
     public function getOffset(): ?SqlInterface;
 
     /**
@@ -42,7 +64,25 @@ interface SelectInterface extends SqlInterface
      */
     public function getOrder(): array;
 
+    public function getQuantifier(): ?Quantifier;
+
     public function getWhere(): ?PredicateInterface;
+
+    /**
+     * @param array<array-key, mixed> $group
+     */
+    public function group(array $group): SelectInterface;
+
+    /**
+     * @param PredicateInterface|array<array-key, mixed> $predicate
+     */
+    public function having(PredicateInterface|array $predicate): SelectInterface;
+
+    public function join(
+        ExpressionInterface|TableIdentifierInterface|string $table,
+        ?ExpressionInterface $on = null,
+        JoinType $type = JoinType::Inner,
+    ): SelectInterface;
 
     public function limit(int|LiteralInterface $limit): SelectInterface;
 
@@ -52,6 +92,8 @@ interface SelectInterface extends SqlInterface
      * @param array<array-key, mixed> $order
      */
     public function order(array $order): SelectInterface;
+
+    public function quantifier(Quantifier $quantifier): SelectInterface;
 
     /**
      * @param PredicateInterface|array<array-key, mixed> $predicate

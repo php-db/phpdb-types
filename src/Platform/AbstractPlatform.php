@@ -10,6 +10,7 @@ use PhpDb\Sql\Argument\LiteralInterface as ArgumentLiteralInterface;
 use PhpDb\Sql\Argument\Placeholder;
 use PhpDb\Sql\Argument\QualifiedIdentifier;
 use PhpDb\Sql\Argument\Value;
+use PhpDb\Sql\Combine;
 use PhpDb\Sql\CompiledStatement;
 use PhpDb\Sql\CompiledStatementInterface;
 use PhpDb\Sql\Exception\InvalidArgumentException;
@@ -44,9 +45,10 @@ use function preg_match;
 use function str_replace;
 
 /**
- * Structural SQL renderer. SQL-92 core is the mandatory baseline; later-edition constructs are
- * emitted in standard form. It has no concrete `Type\*` knowledge and renders no type names or
- * typed literals; those hooks are implemented by the concrete `Platform` and driver platforms.
+ * Structural SQL renderer. The SQL:2023 Common Profile is the mandatory baseline; constructs
+ * outside the profile are emitted in standard form and checked against platform capabilities. It
+ * has no concrete `Type\*` knowledge and renders no type names or typed literals; those hooks are
+ * implemented by the concrete `Platform` and driver platforms.
  *
  * There is deliberately no value-quoting method. Runtime values are emitted as platform
  * placeholders and collected in the compile context. Protected process methods take concrete AST
@@ -97,6 +99,10 @@ abstract class AbstractPlatform implements PlatformInterface
             return $this->processSelect($node, $context);
         }
 
+        if ($node instanceof Combine) {
+            return $this->processCombine($node, $context);
+        }
+
         if ($node instanceof PredicateInterface) {
             return $this->processPredicate($node, $context);
         }
@@ -110,6 +116,17 @@ abstract class AbstractPlatform implements PlatformInterface
      $predicate->getLow(),
      $context,
  )} AND {$this->process($predicate->getHigh(), $context)}";
+    }
+
+    protected function processCombine(Combine $combine, CompileContextInterface $context): string
+    {
+        $left       = $this->processSetOperand($combine->getLeft(), $context);
+        $right      = $this->processSetOperand($combine->getRight(), $context);
+        $operator   = $combine->getOperator()->value;
+        $quantifier = $combine->getQuantifier();
+        $modifier   = null === $quantifier ? '' : " {$quantifier->value}";
+
+        return "{$left} {$operator}{$modifier} {$right}";
     }
 
     protected function processComparisonPredicate(
@@ -307,16 +324,38 @@ abstract class AbstractPlatform implements PlatformInterface
             $columns[] = $rendered;
         }
 
-        $sql = [] === $select->getColumns() ? 'SELECT *' : 'SELECT ' . implode(', ', $columns);
+        $columnsSql = [] === $select->getColumns() ? '*' : implode(', ', $columns);
+        $quantifier = $select->getQuantifier();
+        $sql        = null === $quantifier
+            ? "SELECT {$columnsSql}"
+            : "SELECT {$quantifier->value} {$columnsSql}";
 
         $from = $select->getFrom();
         if (null !== $from) {
             $sql .= " FROM {$this->process($from, $context)}";
         }
 
+        foreach ($select->getJoins() as $join) {
+            $sql .= " {$join['type']->value} {$this->process($join['table'], $context)}";
+
+            if (null !== $join['on']) {
+                $sql .= " ON {$this->process($join['on'], $context)}";
+            }
+        }
+
         $where = $select->getWhere();
         if (null !== $where) {
             $sql .= " WHERE {$this->process($where, $context)}";
+        }
+
+        if ([] !== $select->getGroup()) {
+            $group = $this->processList($select->getGroup(), $context);
+            $sql   .= " GROUP BY {$group}";
+        }
+
+        $having = $select->getHaving();
+        if (null !== $having) {
+            $sql .= " HAVING {$this->process($having, $context)}";
         }
 
         if ([] !== $select->getOrder()) {
@@ -334,6 +373,13 @@ abstract class AbstractPlatform implements PlatformInterface
         }
 
         return $sql;
+    }
+
+    protected function processSetOperand(SelectInterface|Combine $operand, CompileContextInterface $context): string
+    {
+        $sql = $this->process($operand, $context);
+
+        return $operand instanceof Combine ? "({$sql})" : $sql;
     }
 
     protected function processSqlTextOrClause(SqlInterface $node): string

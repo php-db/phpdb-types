@@ -8,17 +8,24 @@ the exception hierarchy and value types, the SQL type vocabulary (`TypeInterface
 `Type\*`, and `Value\*`), the node model (identifiers, placeholders, bound values with optional `TypeInterface`
 descriptors, builder literals producing the parser typed literal node, and the `TrustedSql`
 raw-SQL boundary), `CompileContext`, and a standard platform that compiles a SELECT prototype
-subset (columns, from, where, predicate nodes, order, limit, offset) with bound parameters. There is no lexer or parser yet, and the platform is
-not wired into the driver packages. This repository is a sandbox: design, names, and
+subset (columns, from, joins, where, group, having, order, limit, offset, quantifier, and set
+operations) with bound parameters. There is no lexer or parser yet, and the platform is not wired
+into the driver packages. This repository is a sandbox: design, names, and
 package layout may change freely until viability is proven. It is not published and offers no
-API stability. Once viable, the code migrates into `php-db/phpdb` on its 2.0 branch (`2.0.x`)
-with git history preserved, and the required changes are made there. This repository is not the
+API stability. Once viable and after `php-db/phpdb` 1.0 has been cut, the code migrates into
+`php-db/phpdb` on its 2.0 branch (`2.0.x`) with git history preserved, and the required changes
+are made there. A `2.0.x` placeholder branch may exist before then. This repository is not the
 final home.
 
 ## Documents
 
 - [Architecture draft](docs/architecture.md): package boundaries, namespace, contracts, the
   injection invariant, and the responsibilities of each driver package.
+- [SQL:2023 baseline](docs/sql-2023-baseline.md): the reasoning for SQL:2023, the measured
+  Common Profile floor, methodology, and capability consequences.
+- Platform support snapshots: [MySQL](docs/platforms/mysql.md),
+  [MariaDB](docs/platforms/mariadb.md), [PostgreSQL](docs/platforms/postgresql.md), and
+  [SQLite](docs/platforms/sqlite.md); these documents move to their driver packages later.
 - [Implementation plan](plan/architecture-sql-parser-1.md): phased, task-level plan for version 1.
 
 ## At a glance
@@ -33,8 +40,9 @@ final home.
 - Target: phpdb 2.0 and the 3.0 line. There is no compatibility bridge; 0.6.x and 2.0 classes do
   not coexist.
 - Input: standard SQL syntax through SQL:2023. Dialect SQL is output only and is not parsed back.
-  SQL-92 core (`SqlFeature::CORE`) is the conformance baseline every platform must render; newer
-  standard constructs are optional, capability-tagged features.
+  The mandatory conformance floor is the SQL:2023 Common Profile defined in
+  [docs/sql-2023-baseline.md](docs/sql-2023-baseline.md); constructs outside the profile are
+  optional, capability-tagged features. SQL-92 is not the baseline.
 - Output: `CompiledStatement` containing platform SQL text and a positional `ParameterContainer`
   of `Argument\Value` nodes. Execution goes through `AdapterInterface::prepareStatement()` and
   `executeStatement()`; `StatementInterface::prepare()` and `execute()` take no SQL arguments.
@@ -60,11 +68,11 @@ final home.
   `Argument\Value` carries an optional `TypeInterface` descriptor instance, never a class-string.
   `ParameterType` and `ParameterTypeMap` are removed.
 - Builder strings: identifying positions are one identifier quoted whole; expression positions
-  accept AST nodes only. Qualified names use explicit identifier parts. `PhpDb\Sql\TableIdentifier`
-  is transitional. `PhpDb\SchemaInterface` and `PhpDb\SchemaFactory` migrate from
-  `webware/webware-phpdb` into `php-db/phpdb` 2.0, after which webware drops its copies and
-  consumes phpdb. php-db takes no dependency on any webware package; type hints use a schema-aware
-  table identifier contract.
+  accept AST nodes only. Qualified names use explicit identifier parts. `PhpDb\SchemaInterface`,
+  `PhpDb\SchemaFactory`, and the schema-aware `PhpDb\Sql\TableIdentifier` are implemented in this
+  R&D package using php-db-owned classes only; php-db takes no dependency on any webware package.
+  `SchemaFactory` produces `TableIdentifierInterface` implementations for `Select` and the
+  eventual `QueryBuilder`, gateways, and DDL.
 - PHP support: 8.4.1, 8.5, and 8.6.
 - Sort direction uses the built-in global `\SortDirection` enum (RFC `enum SortDirection`, PHP
   8.6, cases `Ascending` and `Descending`). PHP 8.4.1 to 8.5 gets a verbatim conditional polyfill

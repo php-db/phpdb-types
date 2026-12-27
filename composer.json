@@ -29,6 +29,7 @@
     },
     "autoload": {
         "psr-4": {
+            "PhpDb\\": "src/",
             "PhpDb\\Sql\\": "src/"
         },
         "files": [
