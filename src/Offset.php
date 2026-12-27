@@ -18,14 +18,16 @@ use function is_int;
 final readonly class Offset implements SqlInterface
 {
     public function __construct(
-        private int|LiteralInterface $count,
+        private LiteralInterface|int $count,
     ) {
         if (is_int($count) && $count < 0) {
-            throw InvalidArgumentException::forNegativeOffset($count);
+            throw InvalidArgumentException::forNegativeOffset(
+                offset: $count,
+            );
         }
     }
 
-    public function getCount(): int|LiteralInterface
+    public function getCount(): LiteralInterface|int
     {
         return $this->count;
     }

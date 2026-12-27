@@ -17,8 +17,13 @@ final class CompiledStatementTest extends TestCase
     #[Test]
     public function itExposesSqlAndParameters(): void
     {
-        $parameters = new ParameterContainer(new Value('value'));
-        $statement  = new CompiledStatement('SELECT ?', $parameters);
+        $parameters = new ParameterContainer(new Value(
+            value: 'value',
+        ));
+        $statement = new CompiledStatement(
+            sql: 'SELECT ?',
+            parameterContainer: $parameters,
+        );
 
         static::assertSame('SELECT ?', $statement->getSql());
         static::assertSame($parameters, $statement->getParameterContainer());

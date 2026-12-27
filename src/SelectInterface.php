@@ -84,9 +84,9 @@ interface SelectInterface extends SqlInterface
         JoinType $type = JoinType::Inner,
     ): SelectInterface;
 
-    public function limit(int|LiteralInterface $limit): SelectInterface;
+    public function limit(LiteralInterface|int $limit): SelectInterface;
 
-    public function offset(int|LiteralInterface $offset): SelectInterface;
+    public function offset(LiteralInterface|int $offset): SelectInterface;
 
     /**
      * @param array<array-key, mixed> $order

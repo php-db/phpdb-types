@@ -19,9 +19,13 @@ final class CompileContextTest extends TestCase
     public function itAllowsAddingAParameterAndAllocatingAPlaceholderAsSeparateSteps(): void
     {
         $context = $this->context();
-        $value   = new Value('x');
+        $value   = new Value(
+            value: 'x',
+        );
 
-        $context->addParameter($value);
+        $context->addParameter(
+            value: $value,
+        );
 
         static::assertSame('?', $context->nextPlaceholder());
         static::assertSame([$value], $context->parameterContainer()->toArray());
@@ -31,7 +35,11 @@ final class CompileContextTest extends TestCase
     public function itAssertsThatEmittedPlaceholdersMatchCollectedParameters(): void
     {
         $context = $this->context();
-        $context->addParameter(new Value('x'));
+        $context->addParameter(
+            value: new Value(
+                value: 'x',
+            ),
+        );
         $context->nextPlaceholder();
         $context->nextPlaceholder();
 
@@ -45,11 +53,19 @@ final class CompileContextTest extends TestCase
     public function itCollectsParametersInEmissionOrder(): void
     {
         $context = $this->context();
-        $first   = new Value('first');
-        $second  = new Value('second');
+        $first   = new Value(
+            value: 'first',
+        );
+        $second = new Value(
+            value: 'second',
+        );
 
-        static::assertSame('?', $context->placeholderFor($first));
-        static::assertSame('?', $context->placeholderFor($second));
+        static::assertSame('?', $context->placeholderFor(
+            value: $first,
+        ));
+        static::assertSame('?', $context->placeholderFor(
+            value: $second,
+        ));
         static::assertSame([$first, $second], $context->parameterContainer()->toArray());
     }
 
@@ -66,8 +82,16 @@ final class CompileContextTest extends TestCase
             },
         );
 
-        static::assertSame('$1', $context->placeholderFor(new Value('a')));
-        static::assertSame('$2', $context->placeholderFor(new Value('b')));
+        static::assertSame('$1', $context->placeholderFor(
+            value: new Value(
+                value: 'a',
+            ),
+        ));
+        static::assertSame('$2', $context->placeholderFor(
+            value: new Value(
+                value: 'b',
+            ),
+        ));
         static::assertSame([1, 2], $positions);
     }
 
@@ -91,13 +115,25 @@ final class CompileContextTest extends TestCase
         $context = $this->context(
             maxParameters: 2,
         );
-        $context->addParameter(new Value(1));
-        $context->addParameter(new Value(2));
+        $context->addParameter(
+            value: new Value(
+                value: 1,
+            ),
+        );
+        $context->addParameter(
+            value: new Value(
+                value: 2,
+            ),
+        );
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Parameter count (3) exceeds the platform maximum of 2.');
 
-        $context->addParameter(new Value(3));
+        $context->addParameter(
+            value: new Value(
+                value: 3,
+            ),
+        );
     }
 
     #[Test]
@@ -108,29 +144,50 @@ final class CompileContextTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('No value is bound to placeholder ":status".');
 
-        $context->bindPlaceholder(Placeholder::named('status'));
+        $context->bindPlaceholder(
+            placeholder: Placeholder::named(
+                name: 'status',
+            ),
+        );
     }
 
     #[Test]
     public function itRejectsAMissingPositionalBinding(): void
     {
         $context = $this->context(
-            positionalBindings: [new Value('only')],
+            positionalBindings: [new Value(
+                value: 'only',
+            )],
         );
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('No value is bound to placeholder "?2".');
 
-        $context->bindPlaceholder(Placeholder::positional(1));
+        $context->bindPlaceholder(
+            placeholder: Placeholder::positional(
+                ordinal: 1,
+            ),
+        );
     }
 
     #[Test]
     public function itRejectsAnExtraNamedBinding(): void
     {
         $context = $this->context(
-            namedBindings: ['used' => new Value(1), 'spare' => new Value(2)],
+            namedBindings: [
+                'used'  => new Value(
+                    value: 1,
+                ),
+                'spare' => new Value(
+                    value: 2,
+                ),
+            ],
         );
-        $context->bindPlaceholder(Placeholder::named('used'));
+        $context->bindPlaceholder(
+            placeholder: Placeholder::named(
+                name: 'used',
+            ),
+        );
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Binding ":spare" does not match any placeholder.');
@@ -142,9 +199,20 @@ final class CompileContextTest extends TestCase
     public function itRejectsAnExtraPositionalBinding(): void
     {
         $context = $this->context(
-            positionalBindings: [new Value('used'), new Value('spare')],
+            positionalBindings: [
+                new Value(
+                    value: 'used',
+                ),
+                new Value(
+                    value: 'spare',
+                ),
+            ],
         );
-        $context->bindPlaceholder(Placeholder::positional(0));
+        $context->bindPlaceholder(
+            placeholder: Placeholder::positional(
+                ordinal: 0,
+            ),
+        );
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Binding "?2" does not match any placeholder.');
@@ -166,29 +234,57 @@ final class CompileContextTest extends TestCase
     #[Test]
     public function itResolvesPositionalPlaceholdersByOrdinal(): void
     {
-        $first   = new Value('first');
-        $second  = new Value('second');
+        $first = new Value(
+            value: 'first',
+        );
+        $second = new Value(
+            value: 'second',
+        );
         $context = $this->context(
             positionalBindings: [$first, $second],
         );
 
-        static::assertSame('?', $context->bindPlaceholder(Placeholder::positional(1)));
-        static::assertSame('?', $context->bindPlaceholder(Placeholder::positional(0)));
+        static::assertSame('?', $context->bindPlaceholder(
+            placeholder: Placeholder::positional(
+                ordinal: 1,
+            ),
+        ));
+        static::assertSame('?', $context->bindPlaceholder(
+            placeholder: Placeholder::positional(
+                ordinal: 0,
+            ),
+        ));
         static::assertSame([$second, $first], $context->parameterContainer()->toArray());
     }
 
     #[Test]
     public function itResolvesRepeatedNamedPlaceholdersIntoOneSlotPerOccurrence(): void
     {
-        $status  = new Value('active');
-        $limit   = new Value(5);
+        $status = new Value(
+            value: 'active',
+        );
+        $limit = new Value(
+            value: 5,
+        );
         $context = $this->context(
             namedBindings: ['status' => $status, 'limit' => $limit],
         );
 
-        static::assertSame('?', $context->bindPlaceholder(Placeholder::named('status')));
-        static::assertSame('?', $context->bindPlaceholder(Placeholder::named('status')));
-        static::assertSame('?', $context->bindPlaceholder(Placeholder::named('limit')));
+        static::assertSame('?', $context->bindPlaceholder(
+            placeholder: Placeholder::named(
+                name: 'status',
+            ),
+        ));
+        static::assertSame('?', $context->bindPlaceholder(
+            placeholder: Placeholder::named(
+                name: 'status',
+            ),
+        ));
+        static::assertSame('?', $context->bindPlaceholder(
+            placeholder: Placeholder::named(
+                name: 'limit',
+            ),
+        ));
         static::assertSame([$status, $status, $limit], $context->parameterContainer()->toArray());
     }
 

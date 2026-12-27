@@ -24,29 +24,39 @@ final readonly class Literal implements LiteralInterface
     #[Override]
     public static function fromBool(bool $value): LiteralInterface
     {
-        return new self($value);
+        return new self(
+            value: $value,
+        );
     }
 
     #[Override]
     public static function fromInt(int $value): LiteralInterface
     {
-        return new self($value);
+        return new self(
+            value: $value,
+        );
     }
 
     #[Override]
     public static function fromNull(): LiteralInterface
     {
-        return new self(null);
+        return new self(
+            value: null,
+        );
     }
 
     #[Override]
     public static function fromValidatedNumeric(string $digits): LiteralInterface
     {
         if (1 !== preg_match('/^[+-]?[0-9]+(\.[0-9]+)?$/', $digits)) {
-            throw InvalidArgumentException::forInvalidValidatedNumeric($digits);
+            throw InvalidArgumentException::forInvalidValidatedNumeric(
+                digits: $digits,
+            );
         }
 
-        return new self($digits);
+        return new self(
+            value: $digits,
+        );
     }
 
     #[Override]

@@ -26,7 +26,9 @@ final readonly class TypedLiteral implements LiteralInterface
     #[Override]
     public static function fromSql((TypeInterface&ValueInterface)|null $value): LiteralInterface
     {
-        return new self($value);
+        return new self(
+            value: $value,
+        );
     }
 
     #[Override]

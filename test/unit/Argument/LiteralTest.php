@@ -34,11 +34,29 @@ final class LiteralTest extends TestCase
     #[Test]
     public function itExposesOnlyClosedBuilderFactories(): void
     {
-        static::assertSame(5, Literal::fromInt(5)->getValue());
-        static::assertTrue(Literal::fromBool(true)->getValue());
-        static::assertFalse(Literal::fromBool(false)->getValue());
+        static::assertSame(
+            5,
+            Literal::fromInt(
+                value: 5,
+            )->getValue(),
+        );
+        static::assertTrue(
+            Literal::fromBool(
+                value: true,
+            )->getValue(),
+        );
+        static::assertFalse(
+            Literal::fromBool(
+                value: false,
+            )->getValue(),
+        );
         static::assertNull(Literal::fromNull()->getValue());
-        static::assertSame('12.50', Literal::fromValidatedNumeric('12.50')->getValue());
+        static::assertSame(
+            '12.50',
+            Literal::fromValidatedNumeric(
+                digits: '12.50',
+            )->getValue(),
+        );
         static::assertFalse(method_exists(Literal::class, 'fromString'));
         static::assertFalse(method_exists(Literal::class, 'fromFloat'));
     }
@@ -49,6 +67,8 @@ final class LiteralTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        Literal::fromValidatedNumeric($digits);
+        Literal::fromValidatedNumeric(
+            digits: $digits,
+        );
     }
 }

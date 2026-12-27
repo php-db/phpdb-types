@@ -29,7 +29,9 @@ final class PlaceholderTest extends TestCase
     #[Test]
     public function itDescribesANamedPlaceholderByItsName(): void
     {
-        $placeholder = Placeholder::named('status_1');
+        $placeholder = Placeholder::named(
+            name: 'status_1',
+        );
 
         static::assertTrue($placeholder->isNamed());
         static::assertFalse($placeholder->isPositional());
@@ -41,14 +43,21 @@ final class PlaceholderTest extends TestCase
     #[Test]
     public function itDescribesAPositionalPlaceholderByItsZeroBasedOrdinal(): void
     {
-        $placeholder = Placeholder::positional(0);
+        $placeholder = Placeholder::positional(
+            ordinal: 0,
+        );
 
         static::assertTrue($placeholder->isPositional());
         static::assertFalse($placeholder->isNamed());
         static::assertSame(0, $placeholder->getOrdinal());
         static::assertNull($placeholder->getName());
         static::assertSame('?1', $placeholder->describe());
-        static::assertSame('?3', Placeholder::positional(2)->describe());
+        static::assertSame(
+            '?3',
+            Placeholder::positional(
+                ordinal: 2,
+            )->describe(),
+        );
     }
 
     #[Test]
@@ -57,7 +66,9 @@ final class PlaceholderTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Placeholder ordinal must not be negative; -1 given.');
 
-        Placeholder::positional(-1);
+        Placeholder::positional(
+            ordinal: -1,
+        );
     }
 
     #[Test]
@@ -66,6 +77,8 @@ final class PlaceholderTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        Placeholder::named($name);
+        Placeholder::named(
+            name: $name,
+        );
     }
 }

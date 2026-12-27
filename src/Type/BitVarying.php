@@ -17,7 +17,10 @@ class BitVarying implements TypeInterface
     public protected(set) int $length {
         set(int $length) {
             if (1 > $length) {
-                throw InvalidArgumentException::forInvalidTypeLength('BIT VARYING', $length);
+                throw InvalidArgumentException::forInvalidTypeLength(
+                    type: 'BIT VARYING',
+                    length: $length,
+                );
             }
 
             $this->length = $length;

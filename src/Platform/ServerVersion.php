@@ -28,7 +28,9 @@ final readonly class ServerVersion implements ServerVersionInterface
         $matched = preg_match('/^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/', $version, $matches);
 
         if (1 !== $matched) {
-            throw InvalidArgumentException::forInvalidServerVersion($version);
+            throw InvalidArgumentException::forInvalidServerVersion(
+                version: $version,
+            );
         }
 
         return new self(

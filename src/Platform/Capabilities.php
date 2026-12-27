@@ -31,7 +31,9 @@ final readonly class Capabilities implements CapabilitiesInterface
         private int $maxParameters,
     ) {
         if ($maxParameters < 1) {
-            throw InvalidArgumentException::forInvalidMaxParameters($maxParameters);
+            throw InvalidArgumentException::forInvalidMaxParameters(
+                maxParameters: $maxParameters,
+            );
         }
 
         $this->features = array_values($features);

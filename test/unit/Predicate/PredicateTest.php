@@ -28,10 +28,26 @@ final class PredicateTest extends TestCase
     #[Test]
     public function itCombinesPredicatesWithAndOrCombinators(): void
     {
-        $left  = new Operator(new Identifier('a'), '=', new Value(1));
-        $right = new Operator(new Identifier('b'), '<', new Value(2));
-        $and   = PredicateSet::and($left, $right);
-        $or    = PredicateSet::or($left, $right);
+        $left = new Operator(
+            left: new Identifier(
+                name: 'a',
+            ),
+            operator: '=',
+            right: new Value(
+                value: 1,
+            ),
+        );
+        $right = new Operator(
+            left: new Identifier(
+                name: 'b',
+            ),
+            operator: '<',
+            right: new Value(
+                value: 2,
+            ),
+        );
+        $and = PredicateSet::and($left, $right);
+        $or  = PredicateSet::or($left, $right);
 
         static::assertSame('AND', $and->getCombinator());
         static::assertSame([$left, $right], $and->getPredicates());
@@ -41,10 +57,26 @@ final class PredicateTest extends TestCase
     #[Test]
     public function itKeepsBetweenEndpoints(): void
     {
-        $low        = new Value(18);
-        $high       = new Value(65);
-        $between    = new Between(new Identifier('age'), $low, $high);
-        $notBetween = new NotBetween(new Identifier('age'), $low, $high);
+        $low = new Value(
+            value: 18,
+        );
+        $high = new Value(
+            value: 65,
+        );
+        $between = new Between(
+            left: new Identifier(
+                name: 'age',
+            ),
+            low: $low,
+            high: $high,
+        );
+        $notBetween = new NotBetween(
+            left: new Identifier(
+                name: 'age',
+            ),
+            low: $low,
+            high: $high,
+        );
 
         static::assertSame($low, $between->getLow());
         static::assertSame($high, $between->getHigh());
@@ -66,7 +98,12 @@ final class PredicateTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('A predicate set or IN list requires at least one entry.');
 
-        new In(new Identifier('id'), []);
+        new In(
+            left: new Identifier(
+                name: 'id',
+            ),
+            values: [],
+        );
     }
 
     #[Test]
@@ -75,7 +112,15 @@ final class PredicateTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Operator "= 1 OR 1 =" is not a supported comparison operator.');
 
-        new Operator(new Identifier('a'), '= 1 OR 1 =', new Value('x'));
+        new Operator(
+            left: new Identifier(
+                name: 'a',
+            ),
+            operator: '= 1 OR 1 =',
+            right: new Value(
+                value: 'x',
+            ),
+        );
     }
 
     #[Test]
@@ -83,6 +128,11 @@ final class PredicateTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new NotIn(new Identifier('id'), ['1) OR (1=1']);
+        new NotIn(
+            left: new Identifier(
+                name: 'id',
+            ),
+            values: ['1) OR (1=1'],
+        );
     }
 }

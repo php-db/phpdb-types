@@ -24,7 +24,12 @@ final readonly class Combine implements SqlInterface
         SetOperator $operator,
         ?Quantifier $quantifier = null,
     ): self {
-        return new self($this, $select, $operator, $quantifier);
+        return new self(
+            left: $this,
+            right: $select,
+            operator: $operator,
+            quantifier: $quantifier,
+        );
     }
 
     public function getLeft(): SelectInterface|self

@@ -29,7 +29,9 @@ final class ServerVersionTest extends TestCase
     #[Test]
     public function itIgnoresReleaseSuffixes(): void
     {
-        $version = ServerVersion::fromString('10.11.6-MariaDB');
+        $version = ServerVersion::fromString(
+            version: '10.11.6-MariaDB',
+        );
 
         static::assertSame('10.11.6', (string) $version);
     }
@@ -37,7 +39,9 @@ final class ServerVersionTest extends TestCase
     #[Test]
     public function itParsesMajorMinorPatch(): void
     {
-        $version = ServerVersion::fromString('8.3.12');
+        $version = ServerVersion::fromString(
+            version: '8.3.12',
+        );
 
         static::assertInstanceOf(Stringable::class, $version);
         static::assertSame(8, $version->getMajor());
@@ -52,6 +56,8 @@ final class ServerVersionTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        ServerVersion::fromString($version);
+        ServerVersion::fromString(
+            version: $version,
+        );
     }
 }

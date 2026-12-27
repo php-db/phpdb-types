@@ -38,7 +38,9 @@ final readonly class In implements PredicateInterface
 
         foreach ($values as $value) {
             if (! $value instanceof ExpressionInterface) {
-                throw InvalidArgumentException::forUnsupportedPredicateValue(get_debug_type($value));
+                throw InvalidArgumentException::forUnsupportedPredicateValue(
+                    type: get_debug_type($value),
+                );
             }
 
             $nodes[] = $value;

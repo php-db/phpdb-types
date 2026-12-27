@@ -64,9 +64,15 @@ abstract class AbstractPlatform implements PlatformInterface
     public function compile(SqlInterface $sqlObject): CompiledStatementInterface
     {
         $context = $this->createCompileContext();
-        $sql     = $this->process($sqlObject, $context);
+        $sql     = $this->process(
+            node: $sqlObject,
+            context: $context,
+        );
 
-        return new CompiledStatement($sql, $context->parameterContainer());
+        return new CompiledStatement(
+            sql: $sql,
+            parameterContainer: $context->parameterContainer(),
+        );
     }
 
     abstract protected function processArgumentLiteral(ArgumentLiteralInterface $literal): string;
@@ -96,32 +102,56 @@ abstract class AbstractPlatform implements PlatformInterface
     protected function process(SqlInterface $node, CompileContextInterface $context): string
     {
         if ($node instanceof SelectInterface) {
-            return $this->processSelect($node, $context);
+            return $this->processSelect(
+                select: $node,
+                context: $context,
+            );
         }
 
         if ($node instanceof Combine) {
-            return $this->processCombine($node, $context);
+            return $this->processCombine(
+                combine: $node,
+                context: $context,
+            );
         }
 
         if ($node instanceof PredicateInterface) {
-            return $this->processPredicate($node, $context);
+            return $this->processPredicate(
+                predicate: $node,
+                context: $context,
+            );
         }
 
-        return $this->processExpressionNode($node, $context);
+        return $this->processExpressionNode(
+            node: $node,
+            context: $context,
+        );
     }
 
     protected function processBetween(Between $predicate, CompileContextInterface $context): string
     {
-        return "{$this->process($predicate->getLeft(), $context)} BETWEEN {$this->process(
-     $predicate->getLow(),
-     $context,
- )} AND {$this->process($predicate->getHigh(), $context)}";
+        return "{$this->process(
+            node: $predicate->getLeft(),
+            context: $context,
+        )} BETWEEN {$this->process(
+     node: $predicate->getLow(),
+     context: $context,
+ )} AND {$this->process(
+     node: $predicate->getHigh(),
+     context: $context,
+ )}";
     }
 
     protected function processCombine(Combine $combine, CompileContextInterface $context): string
     {
-        $left       = $this->processSetOperand($combine->getLeft(), $context);
-        $right      = $this->processSetOperand($combine->getRight(), $context);
+        $left = $this->processSetOperand(
+            operand: $combine->getLeft(),
+            context: $context,
+        );
+        $right = $this->processSetOperand(
+            operand: $combine->getRight(),
+            context: $context,
+        );
         $operator   = $combine->getOperator()->value;
         $quantifier = $combine->getQuantifier();
         $modifier   = null === $quantifier ? '' : " {$quantifier->value}";
@@ -134,63 +164,116 @@ abstract class AbstractPlatform implements PlatformInterface
         CompileContextInterface $context,
     ): string {
         return match (true) {
-            $predicate instanceof Operator   => $this->processOperator($predicate, $context),
-            $predicate instanceof In         => $this->processIn($predicate, $context),
-            $predicate instanceof NotIn      => $this->processNotIn($predicate, $context),
-            $predicate instanceof Between    => $this->processBetween($predicate, $context),
-            $predicate instanceof NotBetween => $this->processNotBetween($predicate, $context),
-            $predicate instanceof Like       => $this->processLike($predicate, $context),
-            $predicate instanceof NotLike    => $this->processNotLike($predicate, $context),
-            default                          => throw InvalidArgumentException::forUnsupportedNode($predicate::class),
+            $predicate instanceof Operator   => $this->processOperator(
+                operator: $predicate,
+                context: $context,
+            ),
+            $predicate instanceof In         => $this->processIn(
+                predicate: $predicate,
+                context: $context,
+            ),
+            $predicate instanceof NotIn      => $this->processNotIn(
+                predicate: $predicate,
+                context: $context,
+            ),
+            $predicate instanceof Between    => $this->processBetween(
+                predicate: $predicate,
+                context: $context,
+            ),
+            $predicate instanceof NotBetween => $this->processNotBetween(
+                predicate: $predicate,
+                context: $context,
+            ),
+            $predicate instanceof Like       => $this->processLike(
+                predicate: $predicate,
+                context: $context,
+            ),
+            $predicate instanceof NotLike    => $this->processNotLike(
+                predicate: $predicate,
+                context: $context,
+            ),
+            default                          => throw InvalidArgumentException::forUnsupportedNode(
+                nodeClass: $predicate::class,
+            ),
         };
     }
 
     protected function processExists(Exists $predicate, CompileContextInterface $context): string
     {
-        return "EXISTS ({$this->process($predicate->getSubquery(), $context)})";
+        return "EXISTS ({$this->process(
+            node: $predicate->getSubquery(),
+            context: $context,
+        )})";
     }
 
     protected function processExpressionNode(SqlInterface $node, CompileContextInterface $context): string
     {
         return match (true) {
-            $node instanceof Identifier               => $this->quoteIdentifier($node),
-            $node instanceof QualifiedIdentifier      => $this->quoteIdentifierChain($node),
-            $node instanceof TableIdentifierInterface => $this->processTableIdentifier($node),
+            $node instanceof Identifier               => $this->quoteIdentifier(
+                identifier: $node,
+            ),
+            $node instanceof QualifiedIdentifier      => $this->quoteIdentifierChain(
+                identifier: $node,
+            ),
+            $node instanceof TableIdentifierInterface => $this->processTableIdentifier(
+                identifier: $node,
+            ),
             $node instanceof Wildcard                 => '*',
-            $node instanceof Value                    => $context->placeholderFor($node),
-            $node instanceof Placeholder              => $context->bindPlaceholder($node),
-            $node instanceof ArgumentLiteralInterface => $this->processArgumentLiteral($node),
-            default                                   => $this->processSqlTextOrClause($node),
+            $node instanceof Value                    => $context->placeholderFor(
+                value: $node,
+            ),
+            $node instanceof Placeholder              => $context->bindPlaceholder(
+                placeholder: $node,
+            ),
+            $node instanceof ArgumentLiteralInterface => $this->processArgumentLiteral(
+                literal: $node,
+            ),
+            default                                   => $this->processSqlTextOrClause(
+                node: $node,
+            ),
         };
     }
 
     protected function processFetchFirst(FetchFirst $fetchFirst): string
     {
-        $clause = "FETCH FIRST {$this->processLimitValue($fetchFirst->getCount())} ROWS";
+        $clause = "FETCH FIRST {$this->processLimitValue(
+            value: $fetchFirst->getCount(),
+        )} ROWS";
 
         return $fetchFirst->withTies() ? "{$clause} WITH TIES" : "{$clause} ONLY";
     }
 
     protected function processIn(In $predicate, CompileContextInterface $context): string
     {
-        return "{$this->process($predicate->getLeft(), $context)} IN ({$this->processList(
-     $predicate->getValues(),
-     $context,
+        return "{$this->process(
+            node: $predicate->getLeft(),
+            context: $context,
+        )} IN ({$this->processList(
+     expressions: $predicate->getValues(),
+     context: $context,
  )})";
     }
 
     protected function processLike(Like $predicate, CompileContextInterface $context): string
     {
-        $sql = "{$this->process($predicate->getLeft(), $context)} LIKE {$this->process(
-     $predicate->getPattern(),
-     $context,
+        $sql = "{$this->process(
+            node: $predicate->getLeft(),
+            context: $context,
+        )} LIKE {$this->process(
+     node: $predicate->getPattern(),
+     context: $context,
  )}";
         $escape = $predicate->getEscape();
 
-        return null === $escape ? $sql : "{$sql} ESCAPE {$this->process($escape, $context)}";
+        return null === $escape
+            ? $sql
+            : "{$sql} ESCAPE {$this->process(
+     node: $escape,
+     context: $context,
+ )}";
     }
 
-    protected function processLimitValue(int|ArgumentLiteralInterface $value): string
+    protected function processLimitValue(ArgumentLiteralInterface|int $value): string
     {
         if (is_int($value)) {
             return (string) $value;
@@ -217,7 +300,10 @@ abstract class AbstractPlatform implements PlatformInterface
         $parts = [];
 
         foreach ($expressions as $expression) {
-            $parts[] = $this->process($expression, $context);
+            $parts[] = $this->process(
+                node: $expression,
+                context: $context,
+            );
         }
 
         return implode(', ', $parts);
@@ -225,41 +311,63 @@ abstract class AbstractPlatform implements PlatformInterface
 
     protected function processNotBetween(NotBetween $predicate, CompileContextInterface $context): string
     {
-        return "{$this->process($predicate->getLeft(), $context)} NOT BETWEEN {$this->process(
-     $predicate->getLow(),
-     $context,
- )} AND {$this->process($predicate->getHigh(), $context)}";
+        return "{$this->process(
+            node: $predicate->getLeft(),
+            context: $context,
+        )} NOT BETWEEN {$this->process(
+     node: $predicate->getLow(),
+     context: $context,
+ )} AND {$this->process(
+     node: $predicate->getHigh(),
+     context: $context,
+ )}";
     }
 
     protected function processNotIn(NotIn $predicate, CompileContextInterface $context): string
     {
-        return "{$this->process($predicate->getLeft(), $context)} NOT IN ({$this->processList(
-     $predicate->getValues(),
-     $context,
+        return "{$this->process(
+            node: $predicate->getLeft(),
+            context: $context,
+        )} NOT IN ({$this->processList(
+     expressions: $predicate->getValues(),
+     context: $context,
  )})";
     }
 
     protected function processNotLike(NotLike $predicate, CompileContextInterface $context): string
     {
-        $sql = "{$this->process($predicate->getLeft(), $context)} NOT LIKE {$this->process(
-     $predicate->getPattern(),
-     $context,
+        $sql = "{$this->process(
+            node: $predicate->getLeft(),
+            context: $context,
+        )} NOT LIKE {$this->process(
+     node: $predicate->getPattern(),
+     context: $context,
  )}";
         $escape = $predicate->getEscape();
 
-        return null === $escape ? $sql : "{$sql} ESCAPE {$this->process($escape, $context)}";
+        return null === $escape
+            ? $sql
+            : "{$sql} ESCAPE {$this->process(
+     node: $escape,
+     context: $context,
+ )}";
     }
 
     protected function processOffset(Offset $offset): string
     {
-        return "OFFSET {$this->processLimitValue($offset->getCount())} ROWS";
+        return "OFFSET {$this->processLimitValue(
+            value: $offset->getCount(),
+        )} ROWS";
     }
 
     protected function processOperator(Operator $operator, CompileContextInterface $context): string
     {
-        return "{$this->process($operator->getLeft(), $context)} {$operator->getOperator()} {$this->process(
-     $operator->getRight(),
-     $context,
+        return "{$this->process(
+            node: $operator->getLeft(),
+            context: $context,
+        )} {$operator->getOperator()} {$this->process(
+     node: $operator->getRight(),
+     context: $context,
  )}";
     }
 
@@ -271,7 +379,10 @@ abstract class AbstractPlatform implements PlatformInterface
         $parts = [];
 
         foreach ($order as $entry) {
-            $rendered  = $this->process($entry['expression'], $context);
+            $rendered = $this->process(
+                node: $entry['expression'],
+                context: $context,
+            );
             $direction = $entry['direction'];
 
             if (null !== $direction) {
@@ -290,11 +401,26 @@ abstract class AbstractPlatform implements PlatformInterface
     protected function processPredicate(PredicateInterface $predicate, CompileContextInterface $context): string
     {
         return match (true) {
-            $predicate instanceof IsNull       => "{$this->process($predicate->getLeft(), $context)} IS NULL",
-            $predicate instanceof IsNotNull    => "{$this->process($predicate->getLeft(), $context)} IS NOT NULL",
-            $predicate instanceof Exists       => $this->processExists($predicate, $context),
-            $predicate instanceof PredicateSet => $this->processPredicateSet($predicate, $context),
-            default                            => $this->processComparisonPredicate($predicate, $context),
+            $predicate instanceof IsNull       => "{$this->process(
+                node: $predicate->getLeft(),
+                context: $context,
+            )} IS NULL",
+            $predicate instanceof IsNotNull    => "{$this->process(
+                node: $predicate->getLeft(),
+                context: $context,
+            )} IS NOT NULL",
+            $predicate instanceof Exists       => $this->processExists(
+                predicate: $predicate,
+                context: $context,
+            ),
+            $predicate instanceof PredicateSet => $this->processPredicateSet(
+                set: $predicate,
+                context: $context,
+            ),
+            default                            => $this->processComparisonPredicate(
+                predicate: $predicate,
+                context: $context,
+            ),
         };
     }
 
@@ -303,8 +429,11 @@ abstract class AbstractPlatform implements PlatformInterface
         $parts = [];
 
         foreach ($set->getPredicates() as $predicate) {
-            $rendered = $this->process($predicate, $context);
-            $parts[]  = $predicate instanceof PredicateSet ? "({$rendered})" : $rendered;
+            $rendered = $this->process(
+                node: $predicate,
+                context: $context,
+            );
+            $parts[] = $predicate instanceof PredicateSet ? "({$rendered})" : $rendered;
         }
 
         return implode(" {$set->getCombinator()} ", $parts);
@@ -315,10 +444,15 @@ abstract class AbstractPlatform implements PlatformInterface
         $columns = [];
 
         foreach ($select->getColumns() as $column) {
-            $rendered = $this->process($column['expression'], $context);
+            $rendered = $this->process(
+                node: $column['expression'],
+                context: $context,
+            );
 
             if (null !== $column['alias']) {
-                $rendered .= " AS {$this->quoteIdentifierName($column['alias'])}";
+                $rendered .= " AS {$this->quoteIdentifierName(
+     name: $column['alias'],
+ )}";
             }
 
             $columns[] = $rendered;
@@ -332,44 +466,71 @@ abstract class AbstractPlatform implements PlatformInterface
 
         $from = $select->getFrom();
         if (null !== $from) {
-            $sql .= " FROM {$this->process($from, $context)}";
+            $sql .= " FROM {$this->process(
+     node: $from,
+     context: $context,
+ )}";
         }
 
         foreach ($select->getJoins() as $join) {
-            $sql .= " {$join['type']->value} {$this->process($join['table'], $context)}";
+            $sql .= " {$join['type']->value} {$this->process(
+     node: $join['table'],
+     context: $context,
+ )}";
 
             if (null !== $join['on']) {
-                $sql .= " ON {$this->process($join['on'], $context)}";
+                $sql .= " ON {$this->process(
+     node: $join['on'],
+     context: $context,
+ )}";
             }
         }
 
         $where = $select->getWhere();
         if (null !== $where) {
-            $sql .= " WHERE {$this->process($where, $context)}";
+            $sql .= " WHERE {$this->process(
+     node: $where,
+     context: $context,
+ )}";
         }
 
         if ([] !== $select->getGroup()) {
-            $group = $this->processList($select->getGroup(), $context);
-            $sql   .= " GROUP BY {$group}";
+            $group = $this->processList(
+                expressions: $select->getGroup(),
+                context: $context,
+            );
+            $sql .= " GROUP BY {$group}";
         }
 
         $having = $select->getHaving();
         if (null !== $having) {
-            $sql .= " HAVING {$this->process($having, $context)}";
+            $sql .= " HAVING {$this->process(
+     node: $having,
+     context: $context,
+ )}";
         }
 
         if ([] !== $select->getOrder()) {
-            $sql .= " ORDER BY {$this->processOrder($select->getOrder(), $context)}";
+            $sql .= " ORDER BY {$this->processOrder(
+     order: $select->getOrder(),
+     context: $context,
+ )}";
         }
 
         $offset = $select->getOffset();
         if (null !== $offset) {
-            $sql .= " {$this->process($offset, $context)}";
+            $sql .= " {$this->process(
+     node: $offset,
+     context: $context,
+ )}";
         }
 
         $fetchFirst = $select->getFetchFirst();
         if (null !== $fetchFirst) {
-            $sql .= " {$this->process($fetchFirst, $context)}";
+            $sql .= " {$this->process(
+     node: $fetchFirst,
+     context: $context,
+ )}";
         }
 
         return $sql;
@@ -377,7 +538,10 @@ abstract class AbstractPlatform implements PlatformInterface
 
     protected function processSetOperand(SelectInterface|Combine $operand, CompileContextInterface $context): string
     {
-        $sql = $this->process($operand, $context);
+        $sql = $this->process(
+            node: $operand,
+            context: $context,
+        );
 
         return $operand instanceof Combine ? "({$sql})" : $sql;
     }
@@ -387,28 +551,42 @@ abstract class AbstractPlatform implements PlatformInterface
         return match (true) {
             $node instanceof Expression   => $node->getSql(),
             $node instanceof RawLiteral   => $node->getSql(),
-            $node instanceof TypedLiteral => $this->processTypedLiteral($node),
-            $node instanceof FetchFirst   => $this->processFetchFirst($node),
-            $node instanceof Offset       => $this->processOffset($node),
-            default                       => throw InvalidArgumentException::forUnsupportedNode($node::class),
+            $node instanceof TypedLiteral => $this->processTypedLiteral(
+                literal: $node,
+            ),
+            $node instanceof FetchFirst   => $this->processFetchFirst(
+                fetchFirst: $node,
+            ),
+            $node instanceof Offset       => $this->processOffset(
+                offset: $node,
+            ),
+            default                       => throw InvalidArgumentException::forUnsupportedNode(
+                nodeClass: $node::class,
+            ),
         };
     }
 
     protected function processTableIdentifier(TableIdentifierInterface $identifier): string
     {
         $schema = $identifier->getSchema();
-        $table  = $this->quoteIdentifierName($identifier->getTable());
+        $table  = $this->quoteIdentifierName(
+            name: $identifier->getTable(),
+        );
 
         if (null === $schema) {
             return $table;
         }
 
-        return "{$this->quoteIdentifierName($schema)}.{$table}";
+        return "{$this->quoteIdentifierName(
+            name: $schema,
+        )}.{$table}";
     }
 
     protected function quoteIdentifier(Identifier $identifier): string
     {
-        return $this->quoteIdentifierName($identifier->getName());
+        return $this->quoteIdentifierName(
+            name: $identifier->getName(),
+        );
     }
 
     protected function quoteIdentifierChain(QualifiedIdentifier $identifier): string
@@ -416,7 +594,9 @@ abstract class AbstractPlatform implements PlatformInterface
         $parts = [];
 
         foreach ($identifier->getParts() as $part) {
-            $parts[] = $this->quoteIdentifier($part);
+            $parts[] = $this->quoteIdentifier(
+                identifier: $part,
+            );
         }
 
         return implode('.', $parts);

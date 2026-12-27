@@ -74,7 +74,9 @@ final class CompileContext implements CompileContextInterface
         array $namedBindings = [],
     ) {
         if ($maxParameters < 1) {
-            throw InvalidArgumentException::forInvalidMaxParameters($maxParameters);
+            throw InvalidArgumentException::forInvalidMaxParameters(
+                maxParameters: $maxParameters,
+            );
         }
 
         $this->placeholderFormatter = Closure::fromCallable($placeholderFormatter);
@@ -91,7 +93,10 @@ final class CompileContext implements CompileContextInterface
         $this->parameters[] = $value;
 
         if ($this->maxParameters < count($this->parameters)) {
-            throw InvalidArgumentException::forParameterLimitExceeded(count($this->parameters), $this->maxParameters);
+            throw InvalidArgumentException::forParameterLimitExceeded(
+                count: count($this->parameters),
+                maxParameters: $this->maxParameters,
+            );
         }
     }
 
@@ -103,12 +108,18 @@ final class CompileContext implements CompileContextInterface
     public function bindPlaceholder(ExpressionInterface $placeholder): string
     {
         if (! $placeholder instanceof Placeholder) {
-            throw InvalidArgumentException::forUnsupportedNode($placeholder::class);
+            throw InvalidArgumentException::forUnsupportedNode(
+                nodeClass: $placeholder::class,
+            );
         }
 
-        $value = $this->bindingFor($placeholder);
+        $value = $this->bindingFor(
+            placeholder: $placeholder,
+        );
 
-        return $this->placeholderFor($value);
+        return $this->placeholderFor(
+            value: $value,
+        );
     }
 
     /**
@@ -121,8 +132,8 @@ final class CompileContext implements CompileContextInterface
 
         if ($this->maxParameters < $this->emittedPlaceholders) {
             throw InvalidArgumentException::forParameterLimitExceeded(
-                $this->emittedPlaceholders,
-                $this->maxParameters,
+                count: $this->emittedPlaceholders,
+                maxParameters: $this->maxParameters,
             );
         }
 
@@ -139,8 +150,8 @@ final class CompileContext implements CompileContextInterface
     {
         if (count($this->parameters) !== $this->emittedPlaceholders) {
             throw InvalidArgumentException::forPlaceholderCountMismatch(
-                $this->emittedPlaceholders,
-                count($this->parameters),
+                emitted: $this->emittedPlaceholders,
+                collected: count($this->parameters),
             );
         }
 
@@ -155,7 +166,9 @@ final class CompileContext implements CompileContextInterface
     #[Override]
     public function placeholderFor(Value $value): string
     {
-        $this->addParameter($value);
+        $this->addParameter(
+            value: $value,
+        );
 
         return $this->nextPlaceholder();
     }
@@ -164,13 +177,17 @@ final class CompileContext implements CompileContextInterface
     {
         foreach ($this->positionalBindings as $ordinal => $_) {
             if (! array_key_exists($ordinal, $this->consumedOrdinals)) {
-                throw InvalidArgumentException::forExtraBinding(sprintf('?%d', $ordinal + 1));
+                throw InvalidArgumentException::forExtraBinding(
+                    binding: sprintf('?%d', $ordinal + 1),
+                );
             }
         }
 
         foreach ($this->namedBindings as $name => $_) {
             if (! array_key_exists($name, $this->consumedNames)) {
-                throw InvalidArgumentException::forExtraBinding(sprintf(':%s', $name));
+                throw InvalidArgumentException::forExtraBinding(
+                    binding: sprintf(':%s', $name),
+                );
             }
         }
     }
@@ -178,10 +195,14 @@ final class CompileContext implements CompileContextInterface
     private function bindingFor(Placeholder $placeholder): Value
     {
         if ($placeholder->isNamed()) {
-            return $this->namedBindingFor($placeholder);
+            return $this->namedBindingFor(
+                placeholder: $placeholder,
+            );
         }
 
-        return $this->positionalBindingFor($placeholder);
+        return $this->positionalBindingFor(
+            placeholder: $placeholder,
+        );
     }
 
     private function namedBindingFor(Placeholder $placeholder): Value
@@ -190,7 +211,9 @@ final class CompileContext implements CompileContextInterface
         $value = $this->namedBindings[$name] ?? null;
 
         if (! $value instanceof Value) {
-            throw InvalidArgumentException::forMissingBinding($placeholder->describe());
+            throw InvalidArgumentException::forMissingBinding(
+                placeholder: $placeholder->describe(),
+            );
         }
 
         $this->consumedNames[$name] = true;
@@ -204,7 +227,9 @@ final class CompileContext implements CompileContextInterface
         $value   = $this->positionalBindings[$ordinal] ?? null;
 
         if (! $value instanceof Value) {
-            throw InvalidArgumentException::forMissingBinding($placeholder->describe());
+            throw InvalidArgumentException::forMissingBinding(
+                placeholder: $placeholder->describe(),
+            );
         }
 
         $this->consumedOrdinals[$ordinal] = true;

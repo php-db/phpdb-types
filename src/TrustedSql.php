@@ -14,11 +14,15 @@ final class TrustedSql
 {
     public static function expression(string $sql): ExpressionInterface
     {
-        return Expression::fromTrustedSql($sql);
+        return Expression::fromTrustedSql(
+            sql: $sql,
+        );
     }
 
     public static function literal(string $sql): ExpressionInterface
     {
-        return Literal::fromTrustedSql($sql);
+        return Literal::fromTrustedSql(
+            sql: $sql,
+        );
     }
 }

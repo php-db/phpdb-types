@@ -82,9 +82,13 @@ final readonly class Select implements SelectInterface
         foreach ($columns as $key => $column) {
             $expression = match (true) {
                 '*' === $column                        => new Wildcard(),
-                is_string($column)                     => new Identifier($column),
+                is_string($column)                     => new Identifier(
+                    name: $column,
+                ),
                 $column instanceof ExpressionInterface => $column,
-                default => throw InvalidArgumentException::forUnsupportedColumnValue(get_debug_type($column)),
+                default                                => throw InvalidArgumentException::forUnsupportedColumnValue(
+                    type: get_debug_type($column),
+                ),
             };
 
             $normalized[] = [
@@ -107,9 +111,13 @@ final readonly class Select implements SelectInterface
 
         foreach ($group as $entry) {
             $normalized[] = match (true) {
-                is_string($entry)                     => new Identifier($entry),
+                is_string($entry)                     => new Identifier(
+                    name: $entry,
+                ),
                 $entry instanceof ExpressionInterface => $entry,
-                default => throw InvalidArgumentException::forUnsupportedGroupValue(get_debug_type($entry)),
+                default                               => throw InvalidArgumentException::forUnsupportedGroupValue(
+                    type: get_debug_type($entry),
+                ),
             };
         }
 
@@ -128,7 +136,9 @@ final readonly class Select implements SelectInterface
         foreach ($order as $key => $value) {
             if (is_string($key) && $value instanceof SortDirection) {
                 $normalized[] = [
-                    'expression' => new Identifier($key),
+                    'expression' => new Identifier(
+                        name: $key,
+                    ),
                     'direction'  => $value,
                 ];
 
@@ -146,7 +156,9 @@ final readonly class Select implements SelectInterface
 
             if (is_int($key) && is_string($value)) {
                 $normalized[] = [
-                    'expression' => new Identifier($value),
+                    'expression' => new Identifier(
+                        name: $value,
+                    ),
                     'direction'  => null,
                 ];
 
@@ -173,7 +185,9 @@ final readonly class Select implements SelectInterface
         foreach ($predicate as $key => $value) {
             if (is_int($key)) {
                 if (! $value instanceof PredicateInterface) {
-                    throw InvalidArgumentException::forUnsupportedPredicateValue(get_debug_type($value));
+                    throw InvalidArgumentException::forUnsupportedPredicateValue(
+                        type: get_debug_type($value),
+                    );
                 }
 
                 $predicates[] = $value;
@@ -181,7 +195,12 @@ final readonly class Select implements SelectInterface
                 continue;
             }
 
-            $predicates[] = self::predicateForValue(new Identifier($key), $value);
+            $predicates[] = self::predicateForValue(
+                left: new Identifier(
+                    name: $key,
+                ),
+                value: $value,
+            );
         }
 
         $first = $predicates[0] ?? throw InvalidArgumentException::forEmptyPredicateSet();
@@ -196,22 +215,41 @@ final readonly class Select implements SelectInterface
     private static function predicateForValue(ExpressionInterface $left, mixed $value): PredicateInterface
     {
         if (null === $value) {
-            return new IsNull($left);
+            return new IsNull(
+                left: $left,
+            );
         }
 
         if (is_array($value)) {
-            return new In($left, self::valueNodes($value));
+            return new In(
+                left: $left,
+                values: self::valueNodes(
+                    values: $value,
+                ),
+            );
         }
 
         if ($value instanceof ExpressionInterface) {
-            return new Operator($left, '=', $value);
+            return new Operator(
+                left: $left,
+                operator: '=',
+                right: $value,
+            );
         }
 
         if (is_scalar($value)) {
-            return new Operator($left, '=', new Value($value));
+            return new Operator(
+                left: $left,
+                operator: '=',
+                right: new Value(
+                    value: $value,
+                ),
+            );
         }
 
-        throw InvalidArgumentException::forUnsupportedPredicateValue(get_debug_type($value));
+        throw InvalidArgumentException::forUnsupportedPredicateValue(
+            type: get_debug_type($value),
+        );
     }
 
     /**
@@ -224,7 +262,9 @@ final readonly class Select implements SelectInterface
         $nodes = [];
 
         foreach (array_values($values) as $value) {
-            $nodes[] = new Value($value);
+            $nodes[] = new Value(
+                value: $value,
+            );
         }
 
         return $nodes;
@@ -238,7 +278,9 @@ final readonly class Select implements SelectInterface
     public function columns(array $columns): SelectInterface
     {
         return new self(
-            columns: self::normalizeColumns($columns),
+            columns: self::normalizeColumns(
+                columns: $columns,
+            ),
             from: $this->from,
             joins: $this->joins,
             where: $this->where,
@@ -257,7 +299,12 @@ final readonly class Select implements SelectInterface
         SetOperator $operator,
         ?Quantifier $quantifier = null,
     ): Combine {
-        return new Combine($this, $select, $operator, $quantifier);
+        return new Combine(
+            left: $this,
+            right: $select,
+            operator: $operator,
+            quantifier: $quantifier,
+        );
     }
 
     #[Override]
@@ -265,7 +312,11 @@ final readonly class Select implements SelectInterface
     {
         return new self(
             columns: $this->columns,
-            from: is_string($table) ? new Identifier($table) : $table,
+            from: is_string($table)
+                ? new Identifier(
+                    name: $table,
+                )
+                : $table,
             joins: $this->joins,
             where: $this->where,
             group: $this->group,
@@ -361,7 +412,12 @@ final readonly class Select implements SelectInterface
             from: $this->from,
             joins: $this->joins,
             where: $this->where,
-            group: [...$this->group, ...self::normalizeGroup($group)],
+            group: [
+                ...$this->group,
+                ...self::normalizeGroup(
+                    group: $group,
+                ),
+            ],
             having: $this->having,
             quantifier: $this->quantifier,
             order: $this->order,
@@ -373,8 +429,10 @@ final readonly class Select implements SelectInterface
     #[Override]
     public function having(PredicateInterface|array $predicate): SelectInterface
     {
-        $normalized = self::normalizePredicate($predicate);
-        $having     = null === $this->having ? $normalized : PredicateSet::and($this->having, $normalized);
+        $normalized = self::normalizePredicate(
+            predicate: $predicate,
+        );
+        $having = null === $this->having ? $normalized : PredicateSet::and($this->having, $normalized);
 
         return new self(
             columns: $this->columns,
@@ -397,11 +455,15 @@ final readonly class Select implements SelectInterface
         JoinType $type = JoinType::Inner,
     ): SelectInterface {
         if (JoinType::Cross === $type && null !== $on) {
-            throw InvalidArgumentException::forUnexpectedJoinCondition($type->value);
+            throw InvalidArgumentException::forUnexpectedJoinCondition(
+                joinType: $type->value,
+            );
         }
 
         if (JoinType::Cross !== $type && null === $on) {
-            throw InvalidArgumentException::forMissingJoinCondition($type->value);
+            throw InvalidArgumentException::forMissingJoinCondition(
+                joinType: $type->value,
+            );
         }
 
         return new self(
@@ -410,7 +472,11 @@ final readonly class Select implements SelectInterface
             joins: [
                 ...$this->joins,
                 [
-                    'table' => is_string($table) ? new Identifier($table) : $table,
+                    'table' => is_string($table)
+                        ? new Identifier(
+                            name: $table,
+                        )
+                        : $table,
                     'on'    => $on,
                     'type'  => $type,
                 ],
@@ -426,7 +492,7 @@ final readonly class Select implements SelectInterface
     }
 
     #[Override]
-    public function limit(int|LiteralInterface $limit): SelectInterface
+    public function limit(LiteralInterface|int $limit): SelectInterface
     {
         return new self(
             columns: $this->columns,
@@ -437,13 +503,15 @@ final readonly class Select implements SelectInterface
             having: $this->having,
             quantifier: $this->quantifier,
             order: $this->order,
-            fetchFirst: new FetchFirst($limit),
+            fetchFirst: new FetchFirst(
+                count: $limit,
+            ),
             offset: $this->offset,
         );
     }
 
     #[Override]
-    public function offset(int|LiteralInterface $offset): SelectInterface
+    public function offset(LiteralInterface|int $offset): SelectInterface
     {
         return new self(
             columns: $this->columns,
@@ -455,7 +523,9 @@ final readonly class Select implements SelectInterface
             quantifier: $this->quantifier,
             order: $this->order,
             fetchFirst: $this->fetchFirst,
-            offset: new Offset($offset),
+            offset: new Offset(
+                count: $offset,
+            ),
         );
     }
 
@@ -474,7 +544,9 @@ final readonly class Select implements SelectInterface
             group: $this->group,
             having: $this->having,
             quantifier: $this->quantifier,
-            order: self::normalizeOrder($order),
+            order: self::normalizeOrder(
+                order: $order,
+            ),
             fetchFirst: $this->fetchFirst,
             offset: $this->offset,
         );
@@ -505,8 +577,10 @@ final readonly class Select implements SelectInterface
     #[Override]
     public function where(PredicateInterface|array $predicate): SelectInterface
     {
-        $normalized = self::normalizePredicate($predicate);
-        $where      = null === $this->where ? $normalized : PredicateSet::and($this->where, $normalized);
+        $normalized = self::normalizePredicate(
+            predicate: $predicate,
+        );
+        $where = null === $this->where ? $normalized : PredicateSet::and($this->where, $normalized);
 
         return new self(
             columns: $this->columns,

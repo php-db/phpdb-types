@@ -18,7 +18,10 @@ class Character implements TypeInterface
     public protected(set) int $length {
         set(int $length) {
             if (1 > $length) {
-                throw InvalidArgumentException::forInvalidTypeLength('CHARACTER', $length);
+                throw InvalidArgumentException::forInvalidTypeLength(
+                    type: 'CHARACTER',
+                    length: $length,
+                );
             }
 
             $this->length = $length;
