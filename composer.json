@@ -1,19 +1,19 @@
 {
-    "name": "php-db/phpdb-parser",
-    "description": "SQL:2023 parser and platform compilation layer for php-db",
+    "name": "php-db/phpdb-types",
+    "description": "SQL type, value, literal, argument, and schema identity exploration for php-db",
     "license": "BSD-3-Clause",
     "type": "library",
     "keywords": [
         "php-db",
         "sql",
-        "parser",
-        "ast",
-        "compiler"
+        "types",
+        "values",
+        "arguments"
     ],
-    "homepage": "https://github.com/php-db/phpdb-parser",
+    "homepage": "https://github.com/php-db/phpdb-types",
     "support": {
-        "issues": "https://github.com/php-db/phpdb-parser/issues",
-        "source": "https://github.com/php-db/phpdb-parser"
+        "issues": "https://github.com/php-db/phpdb-types/issues",
+        "source": "https://github.com/php-db/phpdb-types"
     },
     "config": {
         "sort-packages": true,

@@ -8,8 +8,8 @@ namespace PhpDb\Sql;
  * Contract for a schema-aware table identifier: a table name with an optional schema, table
  * prefix, and prefix separator.
  *
- * `PhpDb\Sql\TableIdentifier` is the implementation produced by `PhpDb\SchemaFactory`. AST nodes,
- * builders, and gateways type-hint this contract (docs/architecture.md section 12.10).
+ * `PhpDb\Sql\TableIdentifier` is the implementation produced by `PhpDb\SchemaFactory`. Consumers
+ * that need schema-aware table identity type-hint this contract.
  *
  * @api
  */

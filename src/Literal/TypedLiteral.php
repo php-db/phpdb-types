@@ -10,7 +10,7 @@ use PhpDb\Sql\ValueInterface;
 
 /**
  * A literal authored in trusted SQL text, represented by a typed value that is both its SQL
- * type descriptor and its decoded payload. The parser is the only intended creator.
+ * type descriptor and its decoded payload.
  *
  * @api
  */
@@ -21,7 +21,7 @@ final readonly class TypedLiteral implements LiteralInterface
     ) {}
 
     /**
-     * @internal Created by the parser from trusted SQL text only.
+     * @internal Created from trusted SQL text only.
      */
     #[Override]
     public static function fromSql((TypeInterface&ValueInterface)|null $value): LiteralInterface
