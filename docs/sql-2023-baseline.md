@@ -1,8 +1,10 @@
 # SQL:2023 Baseline and Platform Support
 
-Status: Formal R&D baseline, 2026-12-27
-Applies to: php-db 2.x and 3.x SQL layer
-Related: [Architecture](architecture.md), [platform support snapshots](platforms/mysql.md)
+Status: Reference research, 2026-12-27. Retained from the earlier SQL:2023 parser and platform
+prototype.
+
+Related: [Type foundation architecture](architecture.md),
+[platform support snapshots](platforms/mysql.md)
 
 ## Decision
 
@@ -203,23 +205,21 @@ underscore numeric literals, `JSON_VALUE`, and standard-form `JSON_OBJECT` over 
   PostgreSQL-only, MySQL-only, or otherwise non-common features. Those belong in the driver
   packages.
 - The core SQL-92 `Type\*` descriptor vocabulary decision in
-  [architecture section 12.11](architecture.md) is a type-vocabulary decision and is unchanged by
-  this baseline. Later-edition and vendor types remain driver-owned.
+  [type foundation architecture](architecture.md) is a type-vocabulary decision and is unchanged
+  by this baseline. Later-edition and vendor types remain driver-owned.
 
-## Implementation status
+## Research status
 
-The capability taxonomy is aligned as of TASK-054. `SqlFeature::CORE` is the aggregate marker for
-the 98 common Core client-language features; `SqlFeature::isBaseline()` marks `CORE` and the 22
-optional-profile features as mandatory; every other case, including the 20 non-common Core client
-features and non-profile optional features, is capability-gated. `Capabilities::supports()` always
-accepts baseline features and only listed non-profile features, and `CapabilitiesTest` covers the
-classification. Where a probe name maps to a SQL standard feature id, `SqlFeature` keeps the
-standard id: for example `T054` is `GREATEST`/`LEAST`, `T056` is multi-character `TRIM`, `T626` is
-`ANY_VALUE`, `T662` is underscore numeric literals, and `F292` is `UNIQUE NULLS NOT DISTINCT`.
-The parser and AST still implement only a subset of the Common Profile;
-`GuardPlatform`, feature tagging on AST nodes, and driver capability profiles remain planned in
-TASK-027 and TASK-029 through TASK-032. The platform documents are R&D snapshots and will move
-into their respective driver packages when the parser and drivers migrate.
+This research was produced during an earlier SQL:2023 parser and platform prototype. That
+prototype has been removed. The repository is now scoped to SQL type, value, literal, argument,
+and schema identity exploration; see [architecture](architecture.md) and the
+[type exploration plan](../plan/architecture-type-exploration-1.md). This document and the
+platform snapshots are retained as standalone reference material for SQL standard support
+research.
+
+Where a probe name maps to a SQL standard feature id, the standard id is retained in the tables:
+for example `T054` is `GREATEST`/`LEAST`, `T056` is multi-character `TRIM`, `T626` is `ANY_VALUE`,
+`T662` is underscore numeric literals, and `F292` is `UNIQUE NULLS NOT DISTINCT`.
 
 ## Platform snapshots
 

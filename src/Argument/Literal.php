@@ -11,6 +11,7 @@ use function preg_match;
 
 /**
  * Closed builder literal: only int, bool, null, and validated numeric text can be expressed.
+ * Numeric text follows the SQL:2023 underscore rule: underscores may appear between digits.
  * There is deliberately no runtime string factory; runtime strings are bound as {@see Value}.
  *
  * @api
@@ -48,7 +49,7 @@ final readonly class Literal implements LiteralInterface
     #[Override]
     public static function fromValidatedNumeric(string $digits): LiteralInterface
     {
-        if (1 !== preg_match('/^[+-]?[0-9]+(\.[0-9]+)?$/', $digits)) {
+        if (1 !== preg_match('/^[+-]?[0-9]+(?:_[0-9]+)*(?:\.[0-9]+(?:_[0-9]+)*)?\z/', $digits)) {
             throw InvalidArgumentException::forInvalidValidatedNumeric(
                 digits: $digits,
             );

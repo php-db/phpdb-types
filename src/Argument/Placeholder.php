@@ -13,8 +13,8 @@ use function preg_match;
 use function sprintf;
 
 /**
- * A parsed parameter marker. It carries no value: positional placeholders carry a zero-based
- * ordinal in order of appearance, named placeholders carry the name after the colon.
+ * A parameter marker. It carries no value: positional placeholders carry a zero-based ordinal in
+ * order of appearance, named placeholders carry the name after the colon.
  *
  * @api
  */

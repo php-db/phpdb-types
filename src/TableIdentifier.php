@@ -10,8 +10,8 @@ use PhpDb\Sql\Exception\InvalidArgumentException;
 /**
  * Schema-aware table identifier produced by {@see \PhpDb\SchemaFactory}.
  *
- * AST nodes, builders, and gateways type-hint {@see TableIdentifierInterface}, not this class
- * (docs/architecture.md section 12.10).
+ * Consumers that need schema-aware table identity type-hint {@see TableIdentifierInterface}, not
+ * this class.
  *
  * @api
  */

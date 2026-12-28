@@ -29,6 +29,36 @@ final class LiteralTest extends TestCase
         yield 'comma' => ['1,5'];
         yield 'space' => ['1 2'];
         yield 'hex' => ['0x1F'];
+        yield 'leading underscore' => ['_1'];
+        yield 'trailing underscore' => ['1_'];
+        yield 'consecutive underscores' => ['1__0'];
+        yield 'underscore after sign' => ['+_1'];
+        yield 'underscore before decimal point' => ['1_.0'];
+        yield 'underscore after decimal point' => ['1._0'];
+        yield 'trailing newline' => ["1\n"];
+    }
+
+    #[Test]
+    public function itAcceptsUnderscoresBetweenDigits(): void
+    {
+        static::assertSame(
+            '1_000',
+            Literal::fromValidatedNumeric(
+                digits: '1_000',
+            )->getValue(),
+        );
+        static::assertSame(
+            '-12_34.5_6',
+            Literal::fromValidatedNumeric(
+                digits: '-12_34.5_6',
+            )->getValue(),
+        );
+        static::assertSame(
+            '+1_0',
+            Literal::fromValidatedNumeric(
+                digits: '+1_0',
+            )->getValue(),
+        );
     }
 
     #[Test]
