@@ -21,6 +21,7 @@ use Stringable;
 
 #[CoversClass(Varchar::class)]
 #[CoversClass(AbstractVarchar::class)]
+#[CoversClass(InvalidArgumentException::class)]
 final class VarcharTest extends TestCase
 {
     /**
