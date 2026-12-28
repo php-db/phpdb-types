@@ -31,7 +31,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Value\Time::class)]
 #[CoversClass(Value\Timestamp::class)]
 #[CoversClass(Value\Varchar::class)]
-#[CoversClass(Type\AbstractVarchar::class)]
+#[CoversClass(Type\Varchar::class)]
 final class ValueTypesTest extends TestCase
 {
     /**
@@ -61,7 +61,7 @@ final class ValueTypesTest extends TestCase
             new Value\Varchar(
                 value: "O'Brien",
             ),
-            Type\AbstractVarchar::class,
+            Type\Varchar::class,
             "O'Brien",
         ];
     }
@@ -252,7 +252,7 @@ final class ValueTypesTest extends TestCase
             value: 'ABC',
         );
 
-        static::assertInstanceOf(Type\AbstractVarchar::class, $varchar);
+        static::assertInstanceOf(Type\Varchar::class, $varchar);
         static::assertSame('VARCHAR', $varchar->keyword);
         static::assertNull($varchar->alias);
         static::assertSame('VARCHAR', (string) $varchar);

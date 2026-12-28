@@ -75,7 +75,7 @@ Shared attribute contracts are property-based and minimal:
 leading and fractional precision remain concrete properties on `Interval` because that family has
 two distinct precision values.
 
-`Type\AbstractVarchar` supplies the `VARCHAR` keyword and leaves the alias null because no core
+`Type\Varchar` supplies the `VARCHAR` keyword and leaves the alias null because no core
 consumer emits or accepts the alternate `CHARACTER VARYING` spelling. `Ddl\Column\Varchar` is the
 complete column type and adds the required positive `$length`, plus optional `$characterSet` and
 `$collation`; its `__toString()` renders the complete declaration, including those clauses.
