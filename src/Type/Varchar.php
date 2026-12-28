@@ -16,7 +16,7 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-abstract class AbstractVarchar implements KeywordInterface, TypeInterface
+class Varchar implements KeywordInterface, TypeInterface
 {
     public private(set) string $keyword = 'VARCHAR' {
         get => $this->keyword;

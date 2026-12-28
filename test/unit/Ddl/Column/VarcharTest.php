@@ -10,7 +10,7 @@ use PhpDb\Sql\Ddl\Column\Varchar;
 use PhpDb\Sql\Exception\InvalidArgumentException;
 use PhpDb\Sql\KeywordInterface;
 use PhpDb\Sql\LengthInterface;
-use PhpDb\Sql\Type\AbstractVarchar;
+use PhpDb\Sql\Type\Varchar as VarcharType;
 use PhpDb\Sql\TypeInterface;
 use PhpDbTest\Sql\Type\VarcharWithMaxLength;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
 use Stringable;
 
 #[CoversClass(Varchar::class)]
-#[CoversClass(AbstractVarchar::class)]
+#[CoversClass(VarcharType::class)]
 #[CoversClass(InvalidArgumentException::class)]
 final class VarcharTest extends TestCase
 {

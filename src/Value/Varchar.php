@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace PhpDb\Sql\Value;
 
-use PhpDb\Sql\Type\AbstractVarchar;
+use PhpDb\Sql\Type\Varchar as VarcharType;
 use PhpDb\Sql\ValueInterface;
 
 /**
@@ -12,7 +12,7 @@ use PhpDb\Sql\ValueInterface;
  *
  * @api
  */
-class Varchar extends AbstractVarchar implements ValueInterface
+class Varchar extends VarcharType implements ValueInterface
 {
     public protected(set) string $value;
 
