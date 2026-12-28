@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace PhpDb\Sql\Exception;
 
 use InvalidArgumentException as BaseInvalidArgumentException;
-use PhpDb\Sql\SourceSpan;
 use PhpDb\Sql\Type\IntervalQualifier;
 
 use function sprintf;
@@ -20,13 +19,6 @@ final class InvalidArgumentException extends BaseInvalidArgumentException implem
     {
         return new self(
             message: 'Identifier name must not be empty.',
-        );
-    }
-
-    public static function forEmptyPredicateSet(): InvalidArgumentExceptionInterface
-    {
-        return new self(
-            message: 'A predicate set or IN list requires at least one entry.',
         );
     }
 
@@ -51,24 +43,10 @@ final class InvalidArgumentException extends BaseInvalidArgumentException implem
         );
     }
 
-    public static function forEmptySqlFragment(): InvalidArgumentExceptionInterface
-    {
-        return new self(
-            message: 'Trusted SQL fragment must not be empty.',
-        );
-    }
-
     public static function forEmptyTable(): InvalidArgumentExceptionInterface
     {
         return new self(
             message: '$table must be a valid table name or null, empty string given',
-        );
-    }
-
-    public static function forExtraBinding(string $binding): InvalidArgumentExceptionInterface
-    {
-        return new self(
-            message: sprintf('Binding "%s" does not match any placeholder.', $binding),
         );
     }
 
@@ -116,13 +94,6 @@ final class InvalidArgumentException extends BaseInvalidArgumentException implem
         );
     }
 
-    public static function forInvalidLimitValue(): InvalidArgumentExceptionInterface
-    {
-        return new self(
-            message: 'A limit or offset literal must be a non-negative integer value.',
-        );
-    }
-
     public static function forInvalidLiteralType(string $typeClass): InvalidArgumentExceptionInterface
     {
         return new self(
@@ -137,27 +108,6 @@ final class InvalidArgumentException extends BaseInvalidArgumentException implem
         );
     }
 
-    public static function forInvalidMaxParameters(int $maxParameters): InvalidArgumentExceptionInterface
-    {
-        return new self(
-            message: sprintf('Maximum parameter count must be positive; %d given.', $maxParameters),
-        );
-    }
-
-    public static function forInvalidOperator(string $operator): InvalidArgumentExceptionInterface
-    {
-        return new self(
-            message: sprintf('Operator "%s" is not a supported comparison operator.', $operator),
-        );
-    }
-
-    public static function forInvalidOrderEntry(): InvalidArgumentExceptionInterface
-    {
-        return new self(
-            message: 'Order entries must be expression nodes or identifier strings mapped to a SortDirection case.',
-        );
-    }
-
     public static function forInvalidPlaceholderName(string $name): InvalidArgumentExceptionInterface
     {
         return new self(
@@ -169,26 +119,6 @@ final class InvalidArgumentException extends BaseInvalidArgumentException implem
     {
         return new self(
             message: sprintf('Placeholder ordinal must not be negative; %d given.', $ordinal),
-        );
-    }
-
-    public static function forInvalidPlacement(
-        string $position,
-        string $nodeClass,
-        ?SourceSpan $span = null,
-    ): InvalidArgumentExceptionInterface {
-        $message = sprintf('Node "%s" is not allowed in "%s" position.', $nodeClass, $position);
-
-        if ($span instanceof SourceSpan) {
-            $message .= sprintf(
-                ' At line %d, column %d.',
-                $span->getStartLine(),
-                $span->getStartColumn(),
-            );
-        }
-
-        return new self(
-            message: $message,
         );
     }
 
@@ -215,30 +145,6 @@ final class InvalidArgumentException extends BaseInvalidArgumentException implem
         );
     }
 
-    public static function forInvalidServerVersion(string $version): InvalidArgumentExceptionInterface
-    {
-        return new self(
-            message: sprintf('Invalid server version "%s"; expected major.minor.patch.', $version),
-        );
-    }
-
-    public static function forInvalidSourceSpan(
-        int $startLine,
-        int $startColumn,
-        int $endLine,
-        int $endColumn,
-    ): self {
-        return new self(
-            message: sprintf(
-                'Invalid source span from line %d, column %d to line %d, column %d.',
-                $startLine,
-                $startColumn,
-                $endLine,
-                $endColumn,
-            ),
-        );
-    }
-
     public static function forInvalidTypeLength(string $type, int $length): InvalidArgumentExceptionInterface
     {
         return new self(
@@ -253,27 +159,6 @@ final class InvalidArgumentException extends BaseInvalidArgumentException implem
         );
     }
 
-    public static function forMissingBinding(string $placeholder): InvalidArgumentExceptionInterface
-    {
-        return new self(
-            message: sprintf('No value is bound to placeholder "%s".', $placeholder),
-        );
-    }
-
-    public static function forMissingJoinCondition(string $joinType): InvalidArgumentExceptionInterface
-    {
-        return new self(
-            message: sprintf('%s requires an ON condition.', $joinType),
-        );
-    }
-
-    public static function forNegativeOffset(int $offset): InvalidArgumentExceptionInterface
-    {
-        return new self(
-            message: sprintf('Offset must not be negative; %d given.', $offset),
-        );
-    }
-
     public static function forNegativeTypePrecision(string $type, int $precision): InvalidArgumentExceptionInterface
     {
         return new self(
@@ -281,83 +166,10 @@ final class InvalidArgumentException extends BaseInvalidArgumentException implem
         );
     }
 
-    public static function forNonPositiveLimit(string $method, int $value): InvalidArgumentExceptionInterface
-    {
-        return new self(
-            message: sprintf('%s expects an integer greater than zero; %d given.', $method, $value),
-        );
-    }
-
     public static function forNonPositiveTypePrecision(string $type, int $precision): InvalidArgumentExceptionInterface
     {
         return new self(
             message: sprintf('%s precision must be greater than zero; %d given.', $type, $precision),
-        );
-    }
-
-    public static function forParameterLimitExceeded(int $count, int $maxParameters): InvalidArgumentExceptionInterface
-    {
-        return new self(
-            message: sprintf(
-                'Parameter count (%d) exceeds the platform maximum of %d.',
-                $count,
-                $maxParameters,
-            ),
-        );
-    }
-
-    public static function forPlaceholderCountMismatch(int $emitted, int $collected): InvalidArgumentExceptionInterface
-    {
-        return new self(
-            message: sprintf(
-                'Emitted placeholder count (%d) does not match collected parameter count (%d).',
-                $emitted,
-                $collected,
-            ),
-        );
-    }
-
-    public static function forUnexpectedJoinCondition(string $joinType): InvalidArgumentExceptionInterface
-    {
-        return new self(
-            message: sprintf('%s does not accept an ON condition.', $joinType),
-        );
-    }
-
-    public static function forUnsupportedColumnValue(string $type): InvalidArgumentExceptionInterface
-    {
-        return new self(
-            message: sprintf(
-                'Column of type "%s" is not supported; use an expression node or an identifier string.',
-                $type,
-            ),
-        );
-    }
-
-    public static function forUnsupportedGroupValue(string $type): InvalidArgumentExceptionInterface
-    {
-        return new self(
-            message: sprintf(
-                'GROUP BY entry of type "%s" is not supported; use an expression node or an identifier string.',
-                $type,
-            ),
-        );
-    }
-
-    public static function forUnsupportedNode(string $nodeClass): InvalidArgumentExceptionInterface
-    {
-        return new self(
-            message: sprintf('Node "%s" is not supported by this platform.', $nodeClass),
-        );
-    }
-
-    public static function forUnsupportedPredicateValue(string $type): InvalidArgumentExceptionInterface
-    {
-        return new self(
-            message: sprintf(
-                'Predicate operand of type "%s" is not supported; use an expression node or a runtime scalar.',
-                $type,
-            ),
         );
     }
 }

@@ -6,9 +6,6 @@ namespace PhpDbTest\Sql\Schema;
 
 use PhpDb\SchemaFactory;
 use PhpDb\Sql\Exception\InvalidArgumentException;
-use PhpDb\Sql\Platform\Capabilities;
-use PhpDb\Sql\Platform\Platform;
-use PhpDb\Sql\Select;
 use PhpDb\Sql\TableIdentifierInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -310,26 +307,6 @@ final class SchemaFactoryTest extends TestCase
         static::assertSame('public', $factory->getSchema());
         static::assertSame('bck', $factory->getBackupPrefix());
         static::assertSame('backup', $factory->getBackupSchema());
-    }
-
-    #[Test]
-    public function itFeedsAFactoryProducedIdentifierIntoSelectCompilation(): void
-    {
-        $factory = new SchemaFactory(
-            config: ['prefix' => 'ww'],
-        );
-        $compiled = (new Platform(
-            capabilities: new Capabilities(
-                features: [],
-                maxParameters: 100,
-            ),
-        ))->compile(
-            sqlObject: Select::create()->from(
-                table: $factory(NamedSchema::Session),
-            ),
-        );
-
-        static::assertSame('SELECT * FROM "app"."ww_session"', $compiled->getSql());
     }
 
     #[Test]
