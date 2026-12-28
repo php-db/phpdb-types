@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhpDb\Sql\Type;
 
 use PhpDb\Sql\Exception\InvalidArgumentException;
+use PhpDb\Sql\PrecisionInterface;
 use PhpDb\Sql\TypeInterface;
 
 /**
@@ -12,7 +13,7 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-class Floating implements TypeInterface
+class Floating implements PrecisionInterface, TypeInterface
 {
     public protected(set) ?int $precision {
         set(?int $precision) {
@@ -30,10 +31,5 @@ class Floating implements TypeInterface
     public function __construct(?int $precision = null)
     {
         $this->precision = $precision;
-    }
-
-    public function getPrecision(): ?int
-    {
-        return $this->precision;
     }
 }

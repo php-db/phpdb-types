@@ -6,8 +6,9 @@ namespace PhpDbTest\Sql\Type;
 
 use Closure;
 use PhpDb\Sql\Exception\InvalidArgumentException;
-use PhpDb\Sql\Type\Bit;
-use PhpDb\Sql\Type\BitVarying;
+use PhpDb\Sql\LengthInterface;
+use PhpDb\Sql\PrecisionInterface;
+use PhpDb\Sql\ScaleInterface;
 use PhpDb\Sql\Type\Character;
 use PhpDb\Sql\Type\Date;
 use PhpDb\Sql\Type\Decimal;
@@ -21,15 +22,12 @@ use PhpDb\Sql\Type\Real;
 use PhpDb\Sql\Type\SmallInteger;
 use PhpDb\Sql\Type\Time;
 use PhpDb\Sql\Type\Timestamp;
-use PhpDb\Sql\Type\Varchar;
 use PhpDb\Sql\TypeInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-#[CoversClass(Bit::class)]
-#[CoversClass(BitVarying::class)]
 #[CoversClass(Character::class)]
 #[CoversClass(Date::class)]
 #[CoversClass(Decimal::class)]
@@ -42,7 +40,6 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(SmallInteger::class)]
 #[CoversClass(Time::class)]
 #[CoversClass(Timestamp::class)]
-#[CoversClass(Varchar::class)]
 final class TypeVocabularyTest extends TestCase
 {
     /**
@@ -53,21 +50,12 @@ final class TypeVocabularyTest extends TestCase
         yield 'character' => [new Character(
             length: 10,
         )];
-        yield 'varchar' => [new Varchar(
-            length: 255,
-        )];
-        yield 'bit' => [new Bit(
-            length: 8,
-        )];
-        yield 'bit varying' => [new BitVarying(
-            length: 64,
-        )];
         yield 'numeric' => [new Numeric(
-            digits: 10,
+            precision: 10,
             scale: 2,
         )];
         yield 'decimal' => [new Decimal(
-            digits: 10,
+            precision: 10,
             scale: 2,
         )];
         yield 'smallint' => [new SmallInteger()];
@@ -147,60 +135,42 @@ final class TypeVocabularyTest extends TestCase
             ),
             'CHARACTER length must be greater than zero; 0 given.',
         ];
-        yield 'varchar length' => [
-            static fn(): Varchar => new Varchar(
-                length: 0,
-            ),
-            'CHARACTER VARYING length must be greater than zero; 0 given.',
-        ];
-        yield 'bit length' => [
-            static fn(): Bit => new Bit(
-                length: 0,
-            ),
-            'BIT length must be greater than zero; 0 given.',
-        ];
-        yield 'bit varying length' => [
-            static fn(): BitVarying => new BitVarying(
-                length: 0,
-            ),
-            'BIT VARYING length must be greater than zero; 0 given.',
-        ];
-        yield 'numeric digits' => [
+        yield 'numeric precision' => [
             static fn(): Numeric => new Numeric(
-                digits: 0,
+                precision: 0,
             ),
             'NUMERIC precision must be greater than zero; 0 given.',
         ];
         yield 'numeric negative scale' => [
             static fn(): Numeric => new Numeric(
-                digits: 5,
+                precision: 5,
                 scale: -1,
             ),
             'NUMERIC scale must be between 0 and the digits precision (5); -1 given.',
         ];
-        yield 'numeric scale above digits' => [
+        yield 'numeric scale above precision' => [
             static fn(): Numeric => new Numeric(
-                digits: 5,
+                precision: 5,
                 scale: 6,
             ),
             'NUMERIC scale must be between 0 and the digits precision (5); 6 given.',
         ];
-        yield 'decimal digits' => [
+        yield 'decimal precision' => [
             static fn(): Decimal => new Decimal(
-                digits: 0,
+                precision: 0,
             ),
             'DECIMAL precision must be greater than zero; 0 given.',
         ];
         yield 'decimal negative scale' => [
             static fn(): Decimal => new Decimal(
-                digits: 5,
+                precision: 5,
                 scale: -1,
             ),
             'DECIMAL scale must be between 0 and the digits precision (5); -1 given.',
         ];
-        yield 'decimal scale above digits' => [
+        yield 'decimal scale above precision' => [
             static fn(): Decimal => new Decimal(
-                digits: 5,
+                precision: 5,
                 scale: 6,
             ),
             'DECIMAL scale must be between 0 and the digits precision (5); 6 given.',
@@ -233,46 +203,35 @@ final class TypeVocabularyTest extends TestCase
     }
 
     #[Test]
-    public function itAllowsSubclassHookOverridesForDriverValidation(): void
-    {
-        static::assertSame(10, (new VarcharWithMaxLength(10))->getLength());
-
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('VARCHAR length must be greater than zero; 11 given.');
-
-        new VarcharWithMaxLength(11);
-    }
-
-    #[Test]
     public function itCarriesDatetimeAttributes(): void
     {
-        static::assertNull((new Time())->getPrecision());
-        static::assertFalse((new Time())->withTimeZone());
+        static::assertNull((new Time())->precision);
+        static::assertFalse((new Time())->withTimeZone);
         static::assertSame(
             3,
             (new Time(
                 precision: 3,
-            ))->getPrecision(),
+            ))->precision,
         );
         static::assertTrue(
             (new Time(
                 precision: 3,
                 withTimeZone: true,
-            ))->withTimeZone(),
+            ))->withTimeZone,
         );
-        static::assertNull((new Timestamp())->getPrecision());
-        static::assertFalse((new Timestamp())->withTimeZone());
+        static::assertNull((new Timestamp())->precision);
+        static::assertFalse((new Timestamp())->withTimeZone);
         static::assertSame(
             6,
             (new Timestamp(
                 precision: 6,
-            ))->getPrecision(),
+            ))->precision,
         );
         static::assertTrue(
             (new Timestamp(
                 precision: 6,
                 withTimeZone: true,
-            ))->withTimeZone(),
+            ))->withTimeZone,
         );
     }
 
@@ -285,16 +244,16 @@ final class TypeVocabularyTest extends TestCase
             fractionalPrecision: 6,
         );
 
-        static::assertSame(IntervalQualifier::DayToSecond, $interval->getQualifier());
-        static::assertSame(2, $interval->getLeadingPrecision());
-        static::assertSame(6, $interval->getFractionalPrecision());
+        static::assertSame(IntervalQualifier::DayToSecond, $interval->qualifier);
+        static::assertSame(2, $interval->leadingPrecision);
+        static::assertSame(6, $interval->fractionalPrecision);
 
         $year = new Interval(
             qualifier: IntervalQualifier::Year,
         );
 
-        static::assertNull($year->getLeadingPrecision());
-        static::assertNull($year->getFractionalPrecision());
+        static::assertNull($year->leadingPrecision);
+        static::assertNull($year->fractionalPrecision);
     }
 
     #[Test]
@@ -304,94 +263,85 @@ final class TypeVocabularyTest extends TestCase
             10,
             (new Character(
                 length: 10,
-            ))->getLength(),
+            ))->length,
         );
         static::assertNull(
             (new Character(
                 length: 10,
-            ))->getCharacterSet(),
+            ))->characterSet,
         );
         static::assertSame(
             'NATIONAL',
             (new Character(
                 length: 10,
                 characterSet: 'NATIONAL',
-            ))->getCharacterSet(),
+            ))->characterSet,
         );
-        static::assertSame(1, (new Character())->getLength());
-        static::assertSame(1, (new Bit())->getLength());
-        static::assertSame(
-            8,
-            (new Bit(
-                length: 8,
-            ))->getLength(),
-        );
-        static::assertSame(
-            64,
-            (new BitVarying(
-                length: 64,
-            ))->getLength(),
-        );
+        static::assertSame(1, (new Character())->length);
     }
 
     #[Test]
     public function itCarriesNumericAttributes(): void
     {
         $decimal = new Decimal(
-            digits: 10,
+            precision: 10,
             scale: 2,
         );
 
-        static::assertSame(10, $decimal->getDigits());
-        static::assertSame(2, $decimal->getScale());
+        static::assertSame(10, $decimal->precision);
+        static::assertSame(2, $decimal->scale);
         static::assertSame(
             0,
             (new Decimal(
-                digits: 5,
-            ))->getScale(),
+                precision: 5,
+            ))->scale,
         );
         $numeric = new Numeric(
-            digits: 10,
+            precision: 10,
             scale: 2,
         );
-        static::assertSame(10, $numeric->getDigits());
-        static::assertSame(2, $numeric->getScale());
+        static::assertSame(10, $numeric->precision);
+        static::assertSame(2, $numeric->scale);
         static::assertSame(
             0,
             (new Numeric(
-                digits: 5,
-            ))->getScale(),
+                precision: 5,
+            ))->scale,
         );
-        static::assertNull((new Floating())->getPrecision());
+        static::assertNull((new Floating())->precision);
         static::assertSame(
             24,
             (new Floating(
                 precision: 24,
-            ))->getPrecision(),
+            ))->precision,
         );
     }
 
     #[Test]
-    public function itCarriesVarcharAttributes(): void
+    public function itExposesTheAttributeContractsForEachFamily(): void
     {
-        static::assertSame(
-            255,
-            (new Varchar(
-                length: 255,
-            ))->getLength(),
-        );
-        static::assertNull(
-            (new Varchar(
-                length: 255,
-            ))->getCharacterSet(),
-        );
-        static::assertSame(
-            'NATIONAL',
-            (new Varchar(
-                length: 20,
-                characterSet: 'NATIONAL',
-            ))->getCharacterSet(),
-        );
+        static::assertInstanceOf(LengthInterface::class, new Character());
+        static::assertNotInstanceOf(PrecisionInterface::class, new Character());
+        static::assertInstanceOf(PrecisionInterface::class, new Numeric(
+            precision: 10,
+        ));
+        static::assertInstanceOf(ScaleInterface::class, new Numeric(
+            precision: 10,
+        ));
+        static::assertInstanceOf(PrecisionInterface::class, new Decimal(
+            precision: 10,
+        ));
+        static::assertInstanceOf(ScaleInterface::class, new Decimal(
+            precision: 10,
+        ));
+        static::assertInstanceOf(PrecisionInterface::class, new Floating());
+        static::assertInstanceOf(PrecisionInterface::class, new Time());
+        static::assertInstanceOf(PrecisionInterface::class, new Timestamp());
+        static::assertNotInstanceOf(ScaleInterface::class, new Floating());
+        static::assertNotInstanceOf(PrecisionInterface::class, new Interval(
+            qualifier: IntervalQualifier::Year,
+        ));
+        static::assertNotInstanceOf(LengthInterface::class, new Integer());
     }
 
     #[Test]

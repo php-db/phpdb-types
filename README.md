@@ -14,22 +14,22 @@ Explore and stabilize the reusable primitives that `php-db` 2.0 and the driver p
 before statement construction is redesigned:
 
 - SQL type descriptors and typed value representations
-- runtime values, trusted literals, identifiers, qualified identifiers, and placeholders
+- typed runtime values, trusted literals, identifiers, qualified identifiers, and placeholders
 - schema-aware table identity and schema configuration
 - the `SortDirection` compatibility polyfill
 
-The goal is a safe boundary with the drivers: drivers bind `Argument\Value` objects with their
-`TypeInterface` descriptors, quote `Argument\Identifier` and `TableIdentifier` objects, and never
-receive runtime values interpolated into SQL text.
+The goal is a safe boundary with the drivers: drivers bind typed `Value\*` objects that already
+carry their own type descriptor, quote `Argument\Identifier` and `TableIdentifier` objects, and
+never receive runtime values interpolated into SQL text.
 
 ## Scope
 
 Retained source:
 
-- `src/Argument`: `Identifier`, `QualifiedIdentifier`, `Placeholder`, `Value`, `Literal`, and
+- `src/Argument`: `Identifier`, `QualifiedIdentifier`, `Placeholder`, `Literal`, and
   `LiteralInterface`
 - `src/Literal`: `LiteralInterface` and `TypedLiteral`
-- `src/Type`: the 15 SQL-92 base type descriptors and `IntervalQualifier`
+- `src/Type`: the 13 retained SQL-92 base type descriptors and `IntervalQualifier`
 - `src/Value`: typed value representations matching the base types
 - `src/TableIdentifier.php`, `src/TableIdentifierInterface.php`, `src/SchemaFactory.php`,
   `src/SchemaInterface.php`
@@ -62,6 +62,10 @@ scope of this repository:
   integration path into `php-db`.
 - [Type exploration plan](plan/architecture-type-exploration-1.md): phased tasks for stabilizing
   and migrating the foundation.
+- [SQL:2023 type representation canonical list](plan/sql-type-representation-canonical-list.md):
+  the standard predefined types and the full canonical attribute and parameter list.
+- [PHP Time API RFC intersection](docs/php-time-rfc-intersection.md): status of the PHP 8.6 and
+  8.7 time RFCs, representation intersection, and polyfill assessment.
 
 ## At a glance
 
@@ -72,8 +76,13 @@ scope of this repository:
 - PHP support: 8.4.1, 8.5, and 8.6.
 - Type classes are non-final and use `public protected(set)` property hooks so driver packages
   can subclass them with vendor or later-edition types.
-- `Argument\Value` is the only runtime value node and may carry an optional `TypeInterface`
-  descriptor. There is no string type map.
+- Attribute contracts are minimal property interfaces: `LengthInterface` (`$length`),
+  `PrecisionInterface` (`$precision`), and `ScaleInterface` (`$scale`). `Numeric` and `Decimal`
+  use `$precision` for decimal digits; approximate numeric and temporal types use `$precision`
+  for their own family-defined precision unit.
+- Runtime values are typed `Value\*` objects. Each extends the matching `Type\*` descriptor and
+  implements `ValueInterface`, so the value carries its own type descriptor through
+  `TypeInterface`. There is no untyped `Argument\Value` wrapper and no string type map.
 - `Argument\Literal` has closed factories for `int`, `bool`, `null`, and validated numeric text.
   Numeric validation follows the SQL:2023 underscore rule, allowing underscores between digits
   while rejecting leading, trailing, consecutive, or decimal-adjacent underscores.

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace PhpDb\Sql\Value;
 
-use Override;
 use PhpDb\Sql\Type\Character as CharacterType;
 use PhpDb\Sql\ValueInterface;
 
@@ -21,11 +20,5 @@ class Character extends CharacterType implements ValueInterface
     {
         parent::__construct($length, $characterSet);
         $this->value = $value;
-    }
-
-    #[Override]
-    public function getValue(): string
-    {
-        return $this->value;
     }
 }

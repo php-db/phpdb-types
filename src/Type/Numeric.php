@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace PhpDb\Sql\Type;
 
 use PhpDb\Sql\Exception\InvalidArgumentException;
+use PhpDb\Sql\PrecisionInterface;
+use PhpDb\Sql\ScaleInterface;
 use PhpDb\Sql\TypeInterface;
 
 /**
@@ -12,26 +14,26 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-class Numeric implements TypeInterface
+class Numeric implements PrecisionInterface, ScaleInterface, TypeInterface
 {
-    public protected(set) int $digits {
-        set(int $digits) {
-            if (1 > $digits) {
+    public protected(set) int $precision {
+        set(int $precision) {
+            if (1 > $precision) {
                 throw InvalidArgumentException::forNonPositiveTypePrecision(
                     type: 'NUMERIC',
-                    precision: $digits,
+                    precision: $precision,
                 );
             }
 
-            $this->digits = $digits;
+            $this->precision = $precision;
         }
     }
 
     public protected(set) int $scale {
         set(int $scale) {
-            if (0 > $scale || $this->digits < $scale) {
+            if (0 > $scale || $this->precision < $scale) {
                 throw InvalidArgumentException::forInvalidDecimalScale(
-                    digits: $this->digits,
+                    digits: $this->precision,
                     scale: $scale,
                     type: 'NUMERIC',
                 );
@@ -41,19 +43,9 @@ class Numeric implements TypeInterface
         }
     }
 
-    public function __construct(int $digits, int $scale = 0)
+    public function __construct(int $precision, int $scale = 0)
     {
-        $this->digits = $digits;
-        $this->scale  = $scale;
-    }
-
-    public function getDigits(): int
-    {
-        return $this->digits;
-    }
-
-    public function getScale(): int
-    {
-        return $this->scale;
+        $this->precision = $precision;
+        $this->scale     = $scale;
     }
 }

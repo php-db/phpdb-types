@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PhpDb\Sql\Type;
 
 use PhpDb\Sql\Exception\InvalidArgumentException;
+use PhpDb\Sql\PrecisionInterface;
 use PhpDb\Sql\TypeInterface;
 
 /**
@@ -13,7 +14,7 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-class Timestamp implements TypeInterface
+class Timestamp implements PrecisionInterface, TypeInterface
 {
     public protected(set) ?int $precision {
         set(?int $precision) {
@@ -34,15 +35,5 @@ class Timestamp implements TypeInterface
     {
         $this->precision    = $precision;
         $this->withTimeZone = $withTimeZone;
-    }
-
-    public function getPrecision(): ?int
-    {
-        return $this->precision;
-    }
-
-    public function withTimeZone(): bool
-    {
-        return $this->withTimeZone;
     }
 }

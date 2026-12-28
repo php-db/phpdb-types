@@ -20,9 +20,10 @@ database servers, or a later design built on this foundation.
 
 | Namespace | Responsibility |
 |---|---|
-| `PhpDb\Sql\Type\*` | SQL type descriptors and `IntervalQualifier` |
-| `PhpDb\Sql\Value\*` | Typed value representations that extend matching type descriptors |
-| `PhpDb\Sql\Argument\*` | Runtime values, trusted literals, identifiers, qualified identifiers, and placeholders |
+| `PhpDb\Sql\Type\*` | SQL type identities and descriptors and `IntervalQualifier` |
+| `PhpDb\Sql\Ddl\Column\*` | Complete SQL column types carrying declaration attributes |
+| `PhpDb\Sql\Value\*` | Typed value representations carrying type identity and payload |
+| `PhpDb\Sql\Argument\*` | Trusted literals, identifiers, qualified identifiers, and placeholders |
 | `PhpDb\Sql\Literal\*` | Typed literal representation built from a typed value |
 | `PhpDb\Sql\TableIdentifier`, `TableIdentifierInterface` | Schema-aware table name value object and contract |
 | `PhpDb\SchemaInterface`, `PhpDb\SchemaFactory` | Schema enum marker and schema-aware table identifier factory |
@@ -40,10 +41,13 @@ carries the type name and its declaration attributes, such as length, precision,
 set, time zone, or interval qualifier. It is dialect-neutral; a platform or driver renders the
 type spelling for its target.
 
-Core descriptors cover the 15 SQL-92 base types:
+Core descriptors currently carry the 13 retained SQL-92 base types:
 
-`Character`, `Varchar`, `Bit`, `BitVarying`, `Numeric`, `Decimal`, `Integer`, `SmallInteger`,
-`Floating`, `Real`, `DoublePrecision`, `Date`, `Time`, `Timestamp`, and `Interval`.
+`Character`, `Varchar`, `Numeric`, `Decimal`, `Integer`, `SmallInteger`, `Floating`, `Real`,
+`DoublePrecision`, `Date`, `Time`, `Timestamp`, and `Interval`.
+
+`BIT` and `BIT VARYING` were SQL-92 and SQL:1999 types, dropped by SQL:2003. They are not in the
+SQL:2023 predefined type list and have been removed from the core.
 
 Later-edition and vendor types belong to driver packages as subclasses of the type contracts.
 Core does not add one class per vendor type name.
@@ -53,24 +57,47 @@ properties with validation directly in the `set` hook. A driver subclass may ove
 property to apply its complete vendor validation. There are no per-type validation helper
 methods.
 
+Shared attribute contracts are property-based and minimal:
+
+- `LengthInterface` declares `public ?int $length { get; }`. Implemented by `Character` and
+  `Ddl\Column\Varchar`; future string and binary column types will implement it.
+- `PrecisionInterface` declares `public ?int $precision { get; }`. Implemented by `Numeric`,
+  `Decimal`, `Floating`, `Time`, and `Timestamp`. The family defines the unit: decimal digits,
+  binary precision, or fractional seconds precision.
+- `ScaleInterface` declares `public ?int $scale { get; }`. Implemented by `Numeric` and
+  `Decimal` only.
+- `CharacterSetInterface` declares `public ?string $characterSet { get; }`. Implemented by
+  `Character` and `Ddl\Column\Varchar`.
+- `CollationInterface` declares `public ?string $collation { get; }`. Implemented by
+  `Ddl\Column\Varchar`.
+
+`Numeric` and `Decimal` use `$precision` for the exact numeric digits parameter. `Interval`
+leading and fractional precision remain concrete properties on `Interval` because that family has
+two distinct precision values.
+
+`Type\AbstractVarchar` supplies the `VARCHAR` keyword and leaves the alias null because no core
+consumer emits or accepts the alternate `CHARACTER VARYING` spelling. `Ddl\Column\Varchar` is the
+complete column type and adds the required positive `$length`, plus optional `$characterSet` and
+`$collation`; its `__toString()` renders the complete declaration, including those clauses.
+`Value\Varchar` extends the same keyword identity but carries only its string payload and does not
+claim declaration attributes.
+
 `IntervalQualifier` describes the standard interval qualifier and validates which precision and
 fractional precision attributes are allowed.
 
 ## 4. Value model
 
-`PhpDb\Sql\ValueInterface` supplies one method, `getValue(): string|bool|null`.
+`PhpDb\Sql\ValueInterface` extends `TypeInterface` and declares
+`public string|bool|null $value { get; }`.
 
-A concrete `PhpDb\Sql\Value\*` class extends the matching `Type\*` descriptor and implements
-`ValueInterface`. It is therefore simultaneously:
+A concrete `PhpDb\Sql\Value\*` class carries its SQL type identity and its payload. It implements
+only the contracts that apply to every value in that role; declaration attributes such as length,
+character set, and collation belong to the matching `Ddl\Column\*` type. `Value\Varchar`, for
+example, exposes the `VARCHAR` keyword and a string `$value`, but no length or collation.
 
-- a SQL type descriptor, through inherited `TypeInterface`
-- a typed payload, through `ValueInterface`
-
-The payload is stored in a hooked `value` property with validation in the set hook. Driver value
-subclasses can override the hook and use inherited type attributes for payload validation.
-
-The value classes are non-final so driver packages can add vendor values without inventing a
-second type vocabulary.
+Concrete payload properties are `public protected(set)` and may declare a set hook. Driver value
+subclasses can override the hook to validate their payload. The value classes are non-final so
+driver packages can add vendor values without inventing a second type vocabulary.
 
 ## 5. Argument model
 
@@ -78,15 +105,16 @@ All argument nodes live in `PhpDb\Sql\Argument`.
 
 | Node | Contract |
 |---|---|
-| `Value` | A bound runtime value with an optional `TypeInterface` descriptor. This is the only path for runtime values. |
 | `Literal` | A trusted non-parameter literal with closed factories for `int`, `bool`, `null`, or validated numeric text. |
 | `Identifier` | One SQL identifier name. The name is quoted whole and is never split or parsed. |
 | `QualifiedIdentifier` | Two or three explicit `Identifier` parts. Dotted strings are never split. |
 | `Placeholder` | A positional or named parameter marker that carries no value. |
 
-`Argument\Value` accepts any PHP value and an optional `TypeInterface` descriptor instance, never
-a class-string. Driver binding reads the descriptor directly and normalizes the PHP value for the
-native driver API.
+Runtime values are not an argument node. A runtime value is a typed `PhpDb\Sql\Value\*` object
+implementing `ValueInterface`. There is no untyped `Argument\Value` wrapper carrying an arbitrary
+payload and an optional `TypeInterface` descriptor, because that would let a driver bypass the
+typed value model. Driver binding receives the typed value object, reads its type identity and
+payload directly, and normalizes the payload for the native driver API.
 
 `Argument\Literal` deliberately has no runtime string factory. Its `fromValidatedNumeric()`
 factory accepts signed digits with an optional fractional part and follows the SQL:2023 `T662`
@@ -105,8 +133,8 @@ identifying position represents one identifier name; dotted or qualified names r
 literal's type descriptor and its decoded payload.
 
 `Literal\LiteralInterface::fromSql()` is the trusted construction point for literals authored from
-trusted SQL text. Runtime values must use `Argument\Value`; there is no public runtime string
-factory for literal SQL.
+trusted SQL text. Runtime values must use typed `Value\*` objects; there is no public runtime
+string factory for literal SQL.
 
 The relationship between `Argument\Literal` and `Literal\TypedLiteral` is an open design task in
 the type exploration plan: both represent trusted literals, and the final boundary between
@@ -137,9 +165,11 @@ values, and invalid map shapes.
 
 ## 8. Safety invariants
 
-- Runtime values are represented by `Argument\Value` and are never rendered into SQL text by the
+- Runtime values are typed `Value\*` objects and are never rendered into SQL text by the
   foundation.
-- Type descriptors travel with values as `TypeInterface` instances.
+- A runtime value carries its type identity through `TypeInterface`; there is no separate
+  descriptor field and no untyped value carrier. Declaration attributes such as column length or
+  collation are not attached to runtime values.
 - `Argument\Literal` is closed and validated. There is no generic string-to-SQL literal factory.
 - Literal numeric validation rejects non-numeric text, exponents, leading or trailing dots,
   whitespace, commas, hex, and invalid underscore placement.
@@ -154,10 +184,11 @@ The foundation is intended to move into `php-db/phpdb` on the 2.0 line. The inte
 is:
 
 1. Move the foundation classes, tests, and `Polyfill\SortDirection` autoload entry into `phpdb`.
-2. Replace the old SQL argument model and parameter container with `Argument\*` objects and a
-   thin ordered parameter collection at the driver boundary.
-3. Add driver binding contracts for `Argument\Value` that preserve `TypeInterface`, and adapt
-   `Argument\Placeholder` to each driver's native placeholder style.
+2. Replace the old SQL argument model and parameter container with typed `Value\*` objects,
+   `Argument\*` nodes, and a thin ordered parameter collection at the driver boundary.
+3. Add driver binding contracts for typed `Value\*` objects that read the type attributes from
+   the value object itself, and adapt `Argument\Placeholder` to each driver's native placeholder
+   style.
 4. Replace `quoteValue`-style platform APIs with parameter binding and platform identifier
    quoting for `Argument\Identifier` and `TableIdentifier`.
 5. Migrate gateways and metadata to `SchemaFactory` and `TableIdentifierInterface`.
@@ -171,7 +202,7 @@ is:
 
 Current unit coverage includes:
 
-- argument identifiers, qualified identifiers, placeholders, values, and literals
+- argument identifiers, qualified identifiers, placeholders, and literals
 - literal normalization, including SQL:2023 underscore grouping and invalid positions
 - typed literal representation
 - type vocabulary and interval qualifier validation

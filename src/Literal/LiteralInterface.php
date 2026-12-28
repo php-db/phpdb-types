@@ -17,12 +17,9 @@ use PhpDb\Sql\ValueInterface;
 interface LiteralInterface extends ExpressionInterface
 {
     /**
-     * @internal Created from trusted SQL text only; runtime code must never manufacture a
-     *           literal node.
+     * @internal Trusted construction only; runtime code must never manufacture a literal node.
      */
     public static function fromSql((TypeInterface&ValueInterface)|null $value): LiteralInterface;
-
-    public function getType(): ?TypeInterface;
 
     public function getValue(): string|bool|null;
 }
