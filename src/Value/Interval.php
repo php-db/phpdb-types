@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace PhpDb\Sql\Value;
 
-use Override;
 use PhpDb\Sql\Type\Interval as IntervalType;
 use PhpDb\Sql\Type\IntervalQualifier;
 use PhpDb\Sql\ValueInterface;
@@ -26,11 +25,5 @@ class Interval extends IntervalType implements ValueInterface
     ) {
         parent::__construct($qualifier, $leadingPrecision, $fractionalPrecision);
         $this->value = $value;
-    }
-
-    #[Override]
-    public function getValue(): string
-    {
-        return $this->value;
     }
 }

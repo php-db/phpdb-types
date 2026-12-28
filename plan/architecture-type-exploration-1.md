@@ -2,7 +2,7 @@
 goal: Stabilize and migrate the php-db SQL type, value, literal, argument, and schema identity foundation
 version: 1.0
 date_created: 2026-12-27
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 owner: php-db
 status: 'In progress'
 tags: [architecture, type, value, exploration]
@@ -26,14 +26,16 @@ execution code are out of scope.
   `src/TypeInterface.php`, `src/ValueInterface.php`, `src/ExpressionInterface.php`,
   `src/SqlInterface.php`, and the minimal supporting `src/Exception` contracts.
 - **REQ-002**: `TypeInterface` is the single SQL type descriptor contract. Core `Type\*`
-  descriptors cover the 15 SQL-92 base types; later-edition and vendor types belong in driver
-  packages as subclasses.
+  descriptors currently cover the 13 retained SQL-92 base types; later-edition and vendor types
+  belong in driver packages as subclasses. The SQL-92 bit string types were dropped by SQL:2003
+  and are not part of the core.
 - **REQ-003**: `Value\*` classes extend the matching `Type\*` descriptor and implement
   `ValueInterface` with a typed payload. Type and Value classes remain non-final and use
   `public protected(set)` hooked properties for validation.
-- **REQ-004**: `Argument\Value` is the only runtime value node and carries an optional
-  `TypeInterface` descriptor instance, never a class-string. `Argument\Literal` provides only
-  closed `int`, `bool`, `null`, and validated numeric factories.
+- **REQ-004**: Runtime values are typed `PhpDb\Sql\Value\*` objects, each extending the matching
+  `Type\*` descriptor and implementing `ValueInterface`. There is no untyped `Argument\Value`
+  wrapper and no separate type descriptor field. `Argument\Literal` provides only closed `int`,
+  `bool`, `null`, and validated numeric factories.
 - **REQ-005**: Numeric literal validation follows the SQL:2023 `T662` underscore rule:
   underscores are allowed between digits only, not leading, trailing, consecutive, or adjacent
   to the decimal point. Validation uses `\z` anchoring to reject trailing newlines.
@@ -72,6 +74,8 @@ execution code are out of scope.
 | TASK-003 | Update `README.md`, `docs/architecture.md`, and create this plan to declare the repository scope as type exploration only. Retain `docs/sql-2023-baseline.md` and `docs/platforms/*.md` as SQL standard research reference. | ✅ | 2026-12-27 |
 | TASK-004 | Update `composer.json` description and keywords to describe the type, value, literal, argument, and schema exploration instead of a parser or compiler. | ✅ | 2026-12-27 |
 | TASK-005 | Run `mago format src test` and `composer check`; confirm all retained tests pass and formatting, lint, and static analysis are clean. | ✅ | 2026-12-27 |
+| TASK-024 | Remove `src/Argument/Value.php` and `test/unit/Argument/ValueTest.php`. An untyped wrapper that accepts arbitrary payloads plus an optional `TypeInterface` descriptor lets callers bypass the typed `Value\*` model. Update README, architecture, and plan references so runtime values are typed `Value\*` objects only. | ✅ | 2026-12-28 |
+| TASK-025 | Add `LengthInterface` (`$length`), `PrecisionInterface` (`$precision`), and `ScaleInterface` (`$scale`). Implement `LengthInterface` on `Character` and `Varchar`; `PrecisionInterface` on `Numeric`, `Decimal`, `Floating`, `Time`, and `Timestamp`; `ScaleInterface` on `Numeric` and `Decimal`. Rename the exact numeric `digits` property and constructor parameter to `precision`. | ✅ | 2026-12-28 |
 
 ### Implementation Phase 2
 
@@ -80,7 +84,7 @@ execution code are out of scope.
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
-| TASK-006 | Review every class in `src/Type/` against the SQL-92 base type definitions documented in `docs/architecture.md`. Confirm attributes, defaults, validation ranges, and accessors for `Character`, `Varchar`, `Bit`, `BitVarying`, `Numeric`, `Decimal`, `Integer`, `SmallInteger`, `Floating`, `Real`, `DoublePrecision`, `Date`, `Time`, `Timestamp`, and `Interval`. | | |
+| TASK-006 | Review every class in `src/Type/` against the retained base type definitions documented in `docs/architecture.md`. Confirm attributes, defaults, validation ranges, and accessors for `Character`, `Varchar`, `Numeric`, `Decimal`, `Integer`, `SmallInteger`, `Floating`, `Real`, `DoublePrecision`, `Date`, `Time`, `Timestamp`, and `Interval`. | | |
 | TASK-007 | Review `src/Type/IntervalQualifier.php` and `src/Type/Interval.php` for all qualifier combinations and precision validation rules. Add focused tests for uncovered combinations and invalid attributes. | | |
 | TASK-008 | Document and test the driver extension rules: driver type classes extend `PhpDb\Sql\Type\*`, implement `TypeInterface`, and override `public protected(set)` hooked properties with complete vendor validation. | | |
 | TASK-009 | Document and test driver value subclass rules: driver value classes extend the matching `PhpDb\Sql\Value\*` class, inherit its type attributes, and validate payloads in the `value` hook. | | |
@@ -93,8 +97,8 @@ execution code are out of scope.
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
 | TASK-011 | Resolve the relationship between `Argument\Literal` and `Literal\TypedLiteral`. Document which type is produced by each construction path and which one future statement builders will accept. | | |
-| TASK-012 | Review `Literal\TypedLiteral::fromSql()` naming and trust boundary now that no parser exists. Keep the trusted factory contract or rename it through a documented decision; runtime values must remain `Argument\Value`. | | |
-| TASK-013 | Review `Argument\Value` for type descriptor storage and driver binding needs. Confirm that `getValue(): mixed` and `getType(): ?TypeInterface` are sufficient for native driver binding. | | |
+| TASK-012 | Review `Literal\TypedLiteral::fromSql()` naming and trust boundary now that no parser exists. Keep the trusted factory contract or rename it through a documented decision; runtime values must remain typed `Value\*` objects. | | |
+| TASK-013 | Review the `Value\*` typed value representations for driver binding needs. Confirm that each value object's inherited `TypeInterface` attributes and `ValueInterface::getValue()` are sufficient for native driver binding. | | |
 | TASK-014 | Review `Argument\Identifier`, `Argument\QualifiedIdentifier`, `TableIdentifier`, and `TableIdentifierInterface` for namespace and contract consistency. Remove stale references to AST nodes, builders, and removed architecture sections from docblocks. | | |
 
 ### Implementation Phase 4
@@ -104,8 +108,8 @@ execution code are out of scope.
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
 | TASK-015 | Move the foundation classes and tests into `php-db/phpdb` on the 2.0 line with git history preserved. Add the `src/Polyfill/SortDirection.php` Composer `files` autoload entry. | | |
-| TASK-016 | Define the driver binding contract: driver statements accept `Argument\Value`, preserve its `TypeInterface` descriptor, bind through native prepare and bind APIs, and adapt `Argument\Placeholder` to the driver placeholder style. | | |
-| TASK-017 | Replace `quoteValue`-style platform APIs and the legacy parameter container path with bound `Argument\Value` parameters and platform identifier quoting for `Argument\Identifier` and `TableIdentifier`. | | |
+| TASK-016 | Define the driver binding contract: driver statements accept typed `PhpDb\Sql\Value\*` objects, read their type attributes through inherited `TypeInterface`, bind through native prepare and bind APIs, and adapt `Argument\Placeholder` to the driver placeholder style. | | |
+| TASK-017 | Replace `quoteValue`-style platform APIs and the legacy parameter container path with bound typed `Value\*` parameters and platform identifier quoting for `Argument\Identifier` and `TableIdentifier`. | | |
 | TASK-018 | Migrate `TableGateway`, `RowGateway`, and `Metadata` to `SchemaFactory` and `TableIdentifierInterface`. Remove the legacy `TableIdentifierFactory` behavior. | | |
 | TASK-019 | Define the DDL column contract so a column composes a name, a `TypeInterface` descriptor, and constraints instead of one column class per SQL type. | | |
 | TASK-020 | Add driver-level safety tests proving runtime values never appear in compiled SQL text and identifiers are quoted by the platform or driver. | | |
@@ -138,7 +142,7 @@ execution code are out of scope.
 
 - **DEP-001**: PHP 8.4.1 or later for property hooks and asymmetric visibility.
 - **DEP-002**: `php-db/phpdb` 2.0 line as the destination for the migrated foundation.
-- **DEP-003**: `php-db` driver packages for binding `Argument\Value`, exposing server
+- **DEP-003**: `php-db` driver packages for binding typed `Value\*` objects, exposing server
   capabilities, and quoting identifiers.
 - **DEP-004**: `php-db/phpdb-qa-tools` as the development-only QA tooling dependency.
 - **DEP-005**: PHPUnit 12 and Mago through `composer check`.
@@ -171,9 +175,9 @@ execution code are out of scope.
   precision rules.
 - **TEST-003**: `test/unit/Value/ValueTypesTest.php` and `test/unit/Value/ValueHookTest.php`
   cover typed payloads, inherited type attributes, and hook validation.
-- **TEST-004**: `test/unit/Argument/IdentifierTest.php`, `PlaceholderTest.php`, `ValueTest.php`,
-  and `LiteralTest.php` cover identity, placeholder shape, runtime values, recognized type
-  descriptors, closed literal factories, SQL:2023 underscore grouping, and invalid input.
+- **TEST-004**: `test/unit/Argument/IdentifierTest.php`, `PlaceholderTest.php`, and
+  `LiteralTest.php` cover identity, placeholder shape, closed literal factories, SQL:2023
+  underscore grouping, and invalid input.
 - **TEST-005**: `test/unit/Literal/LiteralTest.php` covers `TypedLiteral` type and payload
   accessors and construction boundaries.
 - **TEST-006**: `test/unit/Schema/SchemaFactoryTest.php` and `test/unit/TableIdentifierTest.php`
@@ -181,9 +185,9 @@ execution code are out of scope.
   separator resolution, and accessors.
 - **TEST-007**: `test/unit/Polyfill/SortDirectionTest.php` covers the Ascending and Descending
   enum cases and the absence of a namespaced duplicate.
-- **TEST-008**: Future driver binding tests must prove runtime values are bound through
-  `Argument\Value`, type descriptors are preserved, identifiers are quoted whole, and no value
-  is rendered into SQL text.
+- **TEST-008**: Future driver binding tests must prove runtime values are passed as typed
+  `Value\*` objects, their type attributes are preserved, identifiers are quoted whole, and no
+  value is rendered into SQL text.
 
 ## 7. Risks & Assumptions
 

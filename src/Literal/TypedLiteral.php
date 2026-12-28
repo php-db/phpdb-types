@@ -9,8 +9,8 @@ use PhpDb\Sql\TypeInterface;
 use PhpDb\Sql\ValueInterface;
 
 /**
- * A literal authored in trusted SQL text, represented by a typed value that is both its SQL
- * type descriptor and its decoded payload.
+ * Typed literal wrapping a typed value representation that is both its SQL type descriptor and
+ * its decoded payload. The untyped NULL literal carries null.
  *
  * @api
  */
@@ -21,7 +21,7 @@ final readonly class TypedLiteral implements LiteralInterface
     ) {}
 
     /**
-     * @internal Created from trusted SQL text only.
+     * @internal Trusted construction only; runtime values use typed `PhpDb\Sql\Value\*` objects.
      */
     #[Override]
     public static function fromSql((TypeInterface&ValueInterface)|null $value): LiteralInterface
@@ -32,14 +32,8 @@ final readonly class TypedLiteral implements LiteralInterface
     }
 
     #[Override]
-    public function getType(): ?TypeInterface
-    {
-        return $this->value;
-    }
-
-    #[Override]
     public function getValue(): string|bool|null
     {
-        return $this->value?->getValue();
+        return $this->value?->value;
     }
 }

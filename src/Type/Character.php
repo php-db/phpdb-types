@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace PhpDb\Sql\Type;
 
+use PhpDb\Sql\CharacterSetInterface;
 use PhpDb\Sql\Exception\InvalidArgumentException;
+use PhpDb\Sql\LengthInterface;
 use PhpDb\Sql\TypeInterface;
 
 /**
@@ -13,7 +15,7 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-class Character implements TypeInterface
+class Character implements CharacterSetInterface, LengthInterface, TypeInterface
 {
     public protected(set) int $length {
         set(int $length) {
@@ -34,15 +36,5 @@ class Character implements TypeInterface
     {
         $this->length       = $length;
         $this->characterSet = $characterSet;
-    }
-
-    public function getCharacterSet(): ?string
-    {
-        return $this->characterSet;
-    }
-
-    public function getLength(): int
-    {
-        return $this->length;
     }
 }

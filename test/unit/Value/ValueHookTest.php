@@ -16,20 +16,18 @@ use ReflectionProperty;
 final class ValueHookTest extends TestCase
 {
     #[Test]
-    public function aSubclassHookCanValidateThePayloadUsingInheritedAttributes(): void
+    public function aSubclassHookCanValidateThePayload(): void
     {
         $value = new VarcharWithMaxBytes(
             value: 'abc',
-            length: 3,
         );
-        static::assertSame('abc', $value->getValue());
+        static::assertSame('abc', $value->value);
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Literal value must be a string of at most 3 bytes; 4 bytes given.');
 
         new VarcharWithMaxBytes(
             value: 'abcd',
-            length: 3,
         );
     }
 
@@ -38,7 +36,6 @@ final class ValueHookTest extends TestCase
     {
         $value = new Varchar(
             value: 'abc',
-            length: 5,
         );
         $property = new ReflectionProperty(Varchar::class, 'value');
 

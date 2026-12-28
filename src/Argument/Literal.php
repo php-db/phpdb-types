@@ -12,7 +12,8 @@ use function preg_match;
 /**
  * Closed builder literal: only int, bool, null, and validated numeric text can be expressed.
  * Numeric text follows the SQL:2023 underscore rule: underscores may appear between digits.
- * There is deliberately no runtime string factory; runtime strings are bound as {@see Value}.
+ * There is deliberately no runtime string factory; runtime values are typed objects in the
+ * `PhpDb\Sql\Value` namespace.
  *
  * @api
  */

@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace PhpDb\Sql;
 
 /**
- * Contract for a typed SQL value representation. A concrete value class extends the matching
- * `PhpDb\Sql\Type\*` descriptor, inherits `TypeInterface`, and supplies its payload here.
+ * Contract for a typed SQL value representation. A concrete value carries its type identity and
+ * exposes its payload through the value property.
  *
  * @api
  */
-interface ValueInterface
+interface ValueInterface extends TypeInterface
 {
-    public function getValue(): string|bool|null;
+    public string|bool|null $value { get; }
 }

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace PhpDb\Sql\Value;
 
-use Override;
 use PhpDb\Sql\Type\Timestamp as TimestampType;
 use PhpDb\Sql\ValueInterface;
 
@@ -21,11 +20,5 @@ class Timestamp extends TimestampType implements ValueInterface
     {
         parent::__construct($precision, $withTimeZone);
         $this->value = $value;
-    }
-
-    #[Override]
-    public function getValue(): string
-    {
-        return $this->value;
     }
 }

@@ -68,19 +68,4 @@ class Interval implements TypeInterface
         $this->leadingPrecision    = $leadingPrecision;
         $this->fractionalPrecision = $fractionalPrecision;
     }
-
-    public function getFractionalPrecision(): ?int
-    {
-        return $this->fractionalPrecision;
-    }
-
-    public function getLeadingPrecision(): ?int
-    {
-        return $this->leadingPrecision;
-    }
-
-    public function getQualifier(): IntervalQualifier
-    {
-        return $this->qualifier;
-    }
 }

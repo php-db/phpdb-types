@@ -15,6 +15,20 @@ use function sprintf;
  */
 final class InvalidArgumentException extends BaseInvalidArgumentException implements InvalidArgumentExceptionInterface
 {
+    public static function forEmptyCharacterSet(): InvalidArgumentExceptionInterface
+    {
+        return new self(
+            message: 'Character set name must not be empty.',
+        );
+    }
+
+    public static function forEmptyCollation(): InvalidArgumentExceptionInterface
+    {
+        return new self(
+            message: 'Collation name must not be empty.',
+        );
+    }
+
     public static function forEmptyIdentifier(): InvalidArgumentExceptionInterface
     {
         return new self(
