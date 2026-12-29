@@ -16,9 +16,8 @@ class Floating extends FloatingType implements ValueInterface
 {
     public protected(set) string $value;
 
-    public function __construct(string $value, ?int $precision = null)
+    public function __construct(string $value)
     {
-        parent::__construct($precision);
         $this->value = $value;
     }
 }

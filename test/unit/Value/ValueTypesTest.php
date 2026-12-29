@@ -6,10 +6,8 @@ namespace PhpDbTest\Sql\Value;
 
 use PhpDb\Sql\CharacterSetInterface;
 use PhpDb\Sql\CollationInterface;
-use PhpDb\Sql\Exception\InvalidArgumentException;
 use PhpDb\Sql\LengthInterface;
 use PhpDb\Sql\Type;
-use PhpDb\Sql\Type\IntervalQualifier;
 use PhpDb\Sql\TypeInterface;
 use PhpDb\Sql\Value;
 use PhpDb\Sql\ValueInterface;
@@ -52,7 +50,6 @@ final class ValueTypesTest extends TestCase
         yield 'character' => [
             new Value\Character(
                 value: 'ABC',
-                length: 3,
             ),
             Type\Character::class,
             'ABC',
@@ -95,7 +92,6 @@ final class ValueTypesTest extends TestCase
         yield 'interval' => [
             new Value\Interval(
                 value: '1-2',
-                qualifier: IntervalQualifier::YearToMonth,
             ),
             Type\Interval::class,
             '1-2',
@@ -110,8 +106,6 @@ final class ValueTypesTest extends TestCase
         yield 'numeric' => [
             new Value\Numeric(
                 value: '12.50',
-                precision: 5,
-                scale: 2,
             ),
             Type\Numeric::class,
             '12.50',
@@ -119,8 +113,6 @@ final class ValueTypesTest extends TestCase
         yield 'decimal' => [
             new Value\Decimal(
                 value: '12.50',
-                precision: 5,
-                scale: 2,
             ),
             Type\Decimal::class,
             '12.50',
@@ -173,79 +165,6 @@ final class ValueTypesTest extends TestCase
     }
 
     #[Test]
-    public function itCarriesCharacterAttributes(): void
-    {
-        $character = new Value\Character(
-            value: 'ABC',
-            length: 10,
-            characterSet: 'NATIONAL',
-        );
-        static::assertSame(10, $character->length);
-        static::assertSame('NATIONAL', $character->characterSet);
-
-        static::assertSame(
-            1,
-            (new Value\Character(
-                value: 'A',
-            ))->length,
-        );
-    }
-
-    #[Test]
-    public function itCarriesNumericDatetimeAndIntervalAttributes(): void
-    {
-        $numeric = new Value\Numeric(
-            value: '12.50',
-            precision: 10,
-            scale: 2,
-        );
-        static::assertSame(10, $numeric->precision);
-        static::assertSame(2, $numeric->scale);
-
-        $decimal = new Value\Decimal(
-            value: '1.5',
-            precision: 5,
-        );
-        static::assertSame(5, $decimal->precision);
-        static::assertSame(0, $decimal->scale);
-
-        static::assertSame(
-            24,
-            (new Value\Floating(
-                value: '1e3',
-                precision: 24,
-            ))->precision,
-        );
-
-        $time = new Value\Time(
-            value: '12:30:00.123',
-            precision: 3,
-            withTimeZone: true,
-        );
-        static::assertSame(3, $time->precision);
-        static::assertTrue($time->withTimeZone);
-
-        $timestamp = new Value\Timestamp(
-            value: '2026-12-26 12:30:00+00:00',
-            precision: 6,
-            withTimeZone: true,
-        );
-        static::assertSame(6, $timestamp->precision);
-        static::assertTrue($timestamp->withTimeZone);
-
-        $interval = new Value\Interval(
-            value: '1 02:03:04.5',
-            qualifier: IntervalQualifier::DayToSecond,
-            leadingPrecision: 2,
-            fractionalPrecision: 6,
-        );
-        static::assertSame('1 02:03:04.5', $interval->value);
-        static::assertSame(IntervalQualifier::DayToSecond, $interval->qualifier);
-        static::assertSame(2, $interval->leadingPrecision);
-        static::assertSame(6, $interval->fractionalPrecision);
-    }
-
-    #[Test]
     public function itExposesVarcharValueIdentityWithoutDeclarationAttributes(): void
     {
         $varchar = new Value\Varchar(
@@ -260,17 +179,5 @@ final class ValueTypesTest extends TestCase
         static::assertNotInstanceOf(LengthInterface::class, $varchar);
         static::assertNotInstanceOf(CharacterSetInterface::class, $varchar);
         static::assertNotInstanceOf(CollationInterface::class, $varchar);
-    }
-
-    #[Test]
-    public function itUsesParentTypeValidation(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('CHARACTER length must be greater than zero; 0 given.');
-
-        new Value\Character(
-            value: 'x',
-            length: 0,
-        );
     }
 }

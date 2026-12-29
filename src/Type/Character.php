@@ -4,37 +4,11 @@ declare(strict_types=1);
 
 namespace PhpDb\Sql\Type;
 
-use PhpDb\Sql\CharacterSetInterface;
-use PhpDb\Sql\Exception\InvalidArgumentException;
-use PhpDb\Sql\LengthInterface;
 use PhpDb\Sql\TypeInterface;
 
 /**
- * Fixed-length character string: SQL `CHARACTER[(n)] [CHARACTER SET name]`. The SQL-92 default
- * length is 1.
+ * Fixed-length character string type identity: SQL `CHARACTER` / `CHAR`.
  *
  * @api
  */
-class Character implements CharacterSetInterface, LengthInterface, TypeInterface
-{
-    public protected(set) int $length {
-        set(int $length) {
-            if (1 > $length) {
-                throw InvalidArgumentException::forInvalidTypeLength(
-                    type: 'CHARACTER',
-                    length: $length,
-                );
-            }
-
-            $this->length = $length;
-        }
-    }
-
-    public protected(set) ?string $characterSet;
-
-    public function __construct(int $length = 1, ?string $characterSet = null)
-    {
-        $this->length       = $length;
-        $this->characterSet = $characterSet;
-    }
-}
+class Character implements TypeInterface {}

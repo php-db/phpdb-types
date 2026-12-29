@@ -16,9 +16,8 @@ class Numeric extends NumericType implements ValueInterface
 {
     public protected(set) string $value;
 
-    public function __construct(string $value, int $precision, int $scale = 0)
+    public function __construct(string $value)
     {
-        parent::__construct($precision, $scale);
         $this->value = $value;
     }
 }

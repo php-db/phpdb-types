@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace PhpDb\Sql\Type;
 
-use Override;
-use PhpDb\Sql\KeywordInterface;
 use PhpDb\Sql\TypeInterface;
 
 /**
@@ -16,7 +14,7 @@ use PhpDb\Sql\TypeInterface;
  *
  * @api
  */
-class Varchar implements KeywordInterface, TypeInterface
+class Varchar implements TypeInterface
 {
     public private(set) string $keyword = 'VARCHAR' {
         get => $this->keyword;
@@ -26,7 +24,6 @@ class Varchar implements KeywordInterface, TypeInterface
         get => $this->alias;
     }
 
-    #[Override]
     public function __toString(): string
     {
         return $this->keyword;

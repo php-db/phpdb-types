@@ -1,6 +1,6 @@
 # phpdb-types
 
-Private R&D repository for exploring the `php-db` SQL type, value, literal, argument, and schema
+Public R&D repository for exploring the `php-db` SQL type, value, literal, argument, and schema
 identity foundation.
 
 **Status:** active type exploration. The repository was repurposed from the earlier SQL:2023
@@ -29,7 +29,8 @@ Retained source:
 - `src/Argument`: `Identifier`, `QualifiedIdentifier`, `Placeholder`, `Literal`, and
   `LiteralInterface`
 - `src/Literal`: `LiteralInterface` and `TypedLiteral`
-- `src/Type`: the 13 retained SQL-92 base type descriptors and `IntervalQualifier`
+- `src/Type`: the 13 retained SQL-92 base type identities and `IntervalQualifier`
+- `src/Ddl/Column`: concrete column types that carry declaration attributes
 - `src/Value`: typed value representations matching the base types
 - `src/TableIdentifier.php`, `src/TableIdentifierInterface.php`, `src/SchemaFactory.php`,
   `src/SchemaInterface.php`
@@ -69,25 +70,24 @@ scope of this repository:
 
 ## At a glance
 
-- Package: R&D in `php-db/phpdb-types`; not published. The final code moves into
-  `php-db/phpdb` on the 2.0 line with history preserved.
+- Package: public R&D in `php-db/phpdb-types`; not published to Packagist. The final code moves
+  into `php-db/phpdb` on the 2.0 line with history preserved.
 - Namespace: `PhpDb\Sql\` for the SQL primitives; `PhpDb\` for `SchemaInterface` and
   `SchemaFactory`.
 - PHP support: 8.4.1, 8.5, and 8.6.
-- Type classes are non-final and use `public protected(set)` property hooks so driver packages
-  can subclass them with vendor or later-edition types.
-- Attribute contracts are minimal property interfaces: `LengthInterface` (`$length`),
-  `PrecisionInterface` (`$precision`), and `ScaleInterface` (`$scale`). `Numeric` and `Decimal`
-  use `$precision` for decimal digits; approximate numeric and temporal types use `$precision`
-  for their own family-defined precision unit.
-- Runtime values are typed `Value\*` objects. Each extends the matching `Type\*` descriptor and
-  implements `ValueInterface`, so the value carries its own type descriptor through
-  `TypeInterface`. There is no untyped `Argument\Value` wrapper and no string type map.
+- Type classes are non-final so driver packages can subclass them with vendor or later-edition
+  types. `Type\*` classes implement only `TypeInterface`; declaration attributes belong to the
+  matching `Ddl\Column\*` type and use minimal property contracts such as `LengthInterface`,
+  `PrecisionInterface`, `ScaleInterface`, `CharacterSetInterface`, and `CollationInterface`.
+- Runtime values are typed `Value\*` objects. Each extends the matching `Type\*` identity and
+  implements `ValueInterface`, exposing only its payload through `public protected(set) $value`.
+  Values do not carry declaration attributes such as column length, precision, or collation.
+  There is no untyped `Argument\Value` wrapper and no string type map.
 - `Argument\Literal` has closed factories for `int`, `bool`, `null`, and validated numeric text.
   Numeric validation follows the SQL:2023 underscore rule, allowing underscores between digits
   while rejecting leading, trailing, consecutive, or decimal-adjacent underscores.
-- `Literal\TypedLiteral` wraps a typed value representation that is both its type descriptor and
-  its decoded payload.
+- `Literal\TypedLiteral` wraps a typed value representation that carries both its type identity
+  and its decoded payload.
 - Identifying strings are never split. Useful names are explicit `Identifier`,
   `QualifiedIdentifier`, or `TableIdentifier` objects.
 - `SchemaFactory` owns schema, prefix, separator, and backup resolution for schema-backed table

@@ -16,9 +16,8 @@ class Character extends CharacterType implements ValueInterface
 {
     public protected(set) string $value;
 
-    public function __construct(string $value, int $length = 1, ?string $characterSet = null)
+    public function __construct(string $value)
     {
-        parent::__construct($length, $characterSet);
         $this->value = $value;
     }
 }

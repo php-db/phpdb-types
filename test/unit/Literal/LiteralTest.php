@@ -37,8 +37,6 @@ final class LiteralTest extends TestCase
         $literal = TypedLiteral::fromSql(
             value: new Value\Decimal(
                 value: '12.50',
-                precision: 5,
-                scale: 2,
             ),
         );
 

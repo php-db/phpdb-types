@@ -6,7 +6,15 @@ namespace PhpDbTest\Sql\Type;
 
 use PhpDb\Sql\CharacterSetInterface;
 use PhpDb\Sql\CollationInterface;
+use PhpDb\Sql\Ddl\Column\Character as CharacterColumn;
+use PhpDb\Sql\Ddl\Column\Decimal as DecimalColumn;
+use PhpDb\Sql\Ddl\Column\Floating as FloatingColumn;
+use PhpDb\Sql\Ddl\Column\Interval as IntervalColumn;
+use PhpDb\Sql\Ddl\Column\Numeric as NumericColumn;
+use PhpDb\Sql\Ddl\Column\Time as TimeColumn;
+use PhpDb\Sql\Ddl\Column\Timestamp as TimestampColumn;
 use PhpDb\Sql\Ddl\Column\Varchar;
+use PhpDb\Sql\KeywordInterface;
 use PhpDb\Sql\LengthInterface;
 use PhpDb\Sql\PrecisionInterface;
 use PhpDb\Sql\ScaleInterface;
@@ -23,6 +31,7 @@ use PhpDb\Sql\Type\Real;
 use PhpDb\Sql\Type\SmallInteger;
 use PhpDb\Sql\Type\Time;
 use PhpDb\Sql\Type\Timestamp;
+use PhpDb\Sql\Type\Varchar as VarcharType;
 use PhpDb\Sql\TypeInterface;
 use PhpDb\Sql\Value\Decimal as DecimalValue;
 use PhpDb\Sql\Value\Numeric as NumericValue;
@@ -36,151 +45,138 @@ use PHPUnit\Framework\TestCase;
 final class TypeAttributeUsageTest extends TestCase
 {
     #[Test]
-    public function itDoesNotApplyParameterContractsToParameterlessTypes(): void
+    public function itAllowsColumnTypesToOptIntoTheContractsTheyCanExpress(): void
     {
-        $types = [
-            new Integer(),
-            new SmallInteger(),
-            new Real(),
-            new DoublePrecision(),
-            new Date(),
-        ];
-
-        foreach ($types as $type) {
-            static::assertNotInstanceOf(LengthInterface::class, $type);
-            static::assertNotInstanceOf(PrecisionInterface::class, $type);
-            static::assertNotInstanceOf(ScaleInterface::class, $type);
-        }
-    }
-
-    #[Test]
-    public function itInheritsAttributeContractsOnValueTypes(): void
-    {
-        $numeric = new NumericValue(
-            value: '12.50',
-            precision: 5,
+        $character = new CharacterColumn(
+            length: 10,
+            characterSet: 'NATIONAL',
+        );
+        $numeric = new NumericColumn(
+            precision: 10,
             scale: 2,
         );
-        $decimal = new DecimalValue(
-            value: '12.50',
-            precision: 5,
-            scale: 2,
+        $decimal = new DecimalColumn(
+            precision: 18,
+            scale: 4,
         );
-        $timestamp = new TimestampValue(
-            value: '2026-12-28 12:30:00',
+        $floating = new FloatingColumn(
+            precision: 24,
+        );
+        $time = new TimeColumn(
+            precision: 3,
+            withTimeZone: true,
+        );
+        $timestamp = new TimestampColumn(
             precision: 6,
+            withTimeZone: true,
         );
-
-        static::assertInstanceOf(PrecisionInterface::class, $numeric);
-        static::assertInstanceOf(ScaleInterface::class, $numeric);
-        static::assertSame(5, $numeric->precision);
-        static::assertSame(2, $numeric->scale);
-
-        static::assertInstanceOf(PrecisionInterface::class, $decimal);
-        static::assertInstanceOf(ScaleInterface::class, $decimal);
-        static::assertSame(5, $decimal->precision);
-        static::assertSame(2, $decimal->scale);
-
-        static::assertInstanceOf(PrecisionInterface::class, $timestamp);
-        static::assertSame(6, $timestamp->precision);
-    }
-
-    #[Test]
-    public function itKeepsDeclarationAttributeContractsOffVarcharValues(): void
-    {
-        $varchar = new VarcharValue(
-            value: 'Ada',
-        );
-
-        static::assertInstanceOf(TypeInterface::class, $varchar);
-        static::assertSame('VARCHAR', $varchar->keyword);
-        static::assertNull($varchar->alias);
-        static::assertSame('Ada', $varchar->value);
-        static::assertNotInstanceOf(LengthInterface::class, $varchar);
-        static::assertNotInstanceOf(CharacterSetInterface::class, $varchar);
-        static::assertNotInstanceOf(CollationInterface::class, $varchar);
-    }
-
-    #[Test]
-    public function itKeepsIntervalPrecisionFamilySpecific(): void
-    {
-        $interval = new Interval(
+        $interval = new IntervalColumn(
             qualifier: IntervalQualifier::DayToSecond,
             leadingPrecision: 2,
             fractionalPrecision: 6,
         );
 
+        static::assertInstanceOf(LengthInterface::class, $character);
+        static::assertInstanceOf(CharacterSetInterface::class, $character);
+        static::assertSame(10, $character->length);
+        static::assertSame('NATIONAL', $character->characterSet);
+
+        static::assertInstanceOf(PrecisionInterface::class, $numeric);
+        static::assertInstanceOf(ScaleInterface::class, $numeric);
+        static::assertSame(10, $numeric->precision);
+        static::assertSame(2, $numeric->scale);
+
+        static::assertInstanceOf(PrecisionInterface::class, $decimal);
+        static::assertInstanceOf(ScaleInterface::class, $decimal);
+        static::assertSame(18, $decimal->precision);
+        static::assertSame(4, $decimal->scale);
+
+        static::assertInstanceOf(PrecisionInterface::class, $floating);
+        static::assertSame(24, $floating->precision);
+
+        static::assertInstanceOf(PrecisionInterface::class, $time);
+        static::assertSame(3, $time->precision);
+        static::assertTrue($time->withTimeZone);
+
+        static::assertInstanceOf(PrecisionInterface::class, $timestamp);
+        static::assertSame(6, $timestamp->precision);
+        static::assertTrue($timestamp->withTimeZone);
+
         static::assertNotInstanceOf(PrecisionInterface::class, $interval);
         static::assertNotInstanceOf(ScaleInterface::class, $interval);
+        static::assertSame(IntervalQualifier::DayToSecond, $interval->qualifier);
         static::assertSame(2, $interval->leadingPrecision);
         static::assertSame(6, $interval->fractionalPrecision);
     }
 
     #[Test]
-    public function itLeavesOmittedOptionalPrecisionAsNull(): void
+    public function itKeepsAttributeContractsOffValueTypes(): void
     {
-        static::assertNull((new Floating())->precision);
-        static::assertNull((new Time())->precision);
-        static::assertNull((new Timestamp())->precision);
+        $values = [
+            new NumericValue(
+                value: '12.50',
+            ),
+            new DecimalValue(
+                value: '12.50',
+            ),
+            new TimestampValue(
+                value: '2026-12-28 12:30:00',
+            ),
+            new VarcharValue(
+                value: 'Ada',
+            ),
+        ];
+
+        foreach ($values as $value) {
+            static::assertInstanceOf(TypeInterface::class, $value);
+            static::assertNotInstanceOf(LengthInterface::class, $value);
+            static::assertNotInstanceOf(PrecisionInterface::class, $value);
+            static::assertNotInstanceOf(ScaleInterface::class, $value);
+            static::assertNotInstanceOf(CharacterSetInterface::class, $value);
+            static::assertNotInstanceOf(CollationInterface::class, $value);
+        }
     }
 
     #[Test]
-    public function itReadsLengthThroughTheLengthContract(): void
+    public function itKeepsKeywordIdentityOnVarcharWithoutAdvertisingTheContract(): void
     {
-        $character = new Character(
-            length: 10,
-        );
+        $type = new VarcharType();
 
-        static::assertInstanceOf(LengthInterface::class, $character);
-        static::assertSame(10, $character->length);
+        static::assertInstanceOf(TypeInterface::class, $type);
+        static::assertNotInstanceOf(KeywordInterface::class, $type);
+        static::assertSame('VARCHAR', $type->keyword);
+        static::assertNull($type->alias);
+        static::assertSame('VARCHAR', (string) $type);
     }
 
     #[Test]
-    public function itReadsPrecisionAndScaleThroughTheirContractsOnExactNumericTypes(): void
+    public function itKeepsTypeDescriptorsFreeOfAttributeAndKeywordContracts(): void
     {
-        $numeric = new Numeric(
-            precision: 10,
-            scale: 2,
-        );
-        $decimal = new Decimal(
-            precision: 18,
-            scale: 4,
-        );
+        $types = [
+            new Character(),
+            new VarcharType(),
+            new Numeric(),
+            new Decimal(),
+            new Integer(),
+            new SmallInteger(),
+            new Floating(),
+            new Real(),
+            new DoublePrecision(),
+            new Date(),
+            new Time(),
+            new Timestamp(),
+            new Interval(),
+        ];
 
-        static::assertInstanceOf(PrecisionInterface::class, $numeric);
-        static::assertInstanceOf(ScaleInterface::class, $numeric);
-        static::assertInstanceOf(PrecisionInterface::class, $decimal);
-        static::assertInstanceOf(ScaleInterface::class, $decimal);
-        static::assertSame(10, $this->precisionOf(
-            type: $numeric,
-        ));
-        static::assertSame(2, $numeric->scale);
-        static::assertSame(18, $decimal->precision);
-        static::assertSame(4, $decimal->scale);
-    }
-
-    #[Test]
-    public function itReadsPrecisionThroughThePrecisionContractOnApproximateAndTemporalTypes(): void
-    {
-        $floating = new Floating(
-            precision: 24,
-        );
-        $time = new Time(
-            precision: 3,
-        );
-        $timestamp = new Timestamp(
-            precision: 6,
-        );
-
-        static::assertInstanceOf(PrecisionInterface::class, $floating);
-        static::assertInstanceOf(PrecisionInterface::class, $time);
-        static::assertInstanceOf(PrecisionInterface::class, $timestamp);
-        static::assertNotInstanceOf(ScaleInterface::class, $floating);
-        static::assertSame(24, $this->precisionOf(
-            type: $floating,
-        ));
-        static::assertSame(3, $time->precision);
-        static::assertSame(6, $timestamp->precision);
+        foreach ($types as $type) {
+            static::assertInstanceOf(TypeInterface::class, $type);
+            static::assertNotInstanceOf(LengthInterface::class, $type);
+            static::assertNotInstanceOf(PrecisionInterface::class, $type);
+            static::assertNotInstanceOf(ScaleInterface::class, $type);
+            static::assertNotInstanceOf(CharacterSetInterface::class, $type);
+            static::assertNotInstanceOf(CollationInterface::class, $type);
+            static::assertNotInstanceOf(KeywordInterface::class, $type);
+        }
     }
 
     #[Test]
@@ -192,21 +188,12 @@ final class TypeAttributeUsageTest extends TestCase
             collation: 'utf8mb4_0900_ai_ci',
         );
 
+        static::assertInstanceOf(KeywordInterface::class, $varchar);
         static::assertInstanceOf(LengthInterface::class, $varchar);
         static::assertInstanceOf(CharacterSetInterface::class, $varchar);
         static::assertInstanceOf(CollationInterface::class, $varchar);
         static::assertSame(255, $varchar->length);
         static::assertSame('utf8mb4', $varchar->characterSet);
         static::assertSame('utf8mb4_0900_ai_ci', $varchar->collation);
-    }
-
-    private function lengthOf(LengthInterface $type): ?int
-    {
-        return $type->length;
-    }
-
-    private function precisionOf(PrecisionInterface $type): ?int
-    {
-        return $type->precision;
     }
 }
