@@ -16,9 +16,8 @@ class Time extends TimeType implements ValueInterface
 {
     public protected(set) string $value;
 
-    public function __construct(string $value, ?int $precision = null, bool $withTimeZone = false)
+    public function __construct(string $value)
     {
-        parent::__construct($precision, $withTimeZone);
         $this->value = $value;
     }
 }

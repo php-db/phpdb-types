@@ -8,6 +8,7 @@ use Override;
 use PhpDb\Sql\CharacterSetInterface;
 use PhpDb\Sql\CollationInterface;
 use PhpDb\Sql\Exception\InvalidArgumentException;
+use PhpDb\Sql\KeywordInterface;
 use PhpDb\Sql\LengthInterface;
 use PhpDb\Sql\Type\Varchar as VarcharType;
 
@@ -18,7 +19,11 @@ use function trim;
  *
  * @api
  */
-class Varchar extends VarcharType implements CharacterSetInterface, CollationInterface, LengthInterface
+class Varchar extends VarcharType implements
+    CharacterSetInterface,
+    CollationInterface,
+    KeywordInterface,
+    LengthInterface
 {
     public protected(set) int $length {
         set(int $length) {

@@ -57,30 +57,39 @@ properties with validation directly in the `set` hook. A driver subclass may ove
 property to apply its complete vendor validation. There are no per-type validation helper
 methods.
 
-Shared attribute contracts are property-based and minimal:
+Shared attribute contracts are property-based and minimal. `Type\*` descriptors declare only
+`TypeInterface` and carry no declaration attributes. Attributes live on the concrete
+`Ddl\Column\*` type, which opts in only to the contracts it can express:
 
-- `LengthInterface` declares `public ?int $length { get; }`. Implemented by `Character` and
-  `Ddl\Column\Varchar`; future string and binary column types will implement it.
-- `PrecisionInterface` declares `public ?int $precision { get; }`. Implemented by `Numeric`,
-  `Decimal`, `Floating`, `Time`, and `Timestamp`. The family defines the unit: decimal digits,
-  binary precision, or fractional seconds precision.
-- `ScaleInterface` declares `public ?int $scale { get; }`. Implemented by `Numeric` and
-  `Decimal` only.
+- `LengthInterface` declares `public ?int $length { get; }`. Implemented by
+  `Ddl\Column\Character` and `Ddl\Column\Varchar`; future binary column types will implement it.
+- `PrecisionInterface` declares `public ?int $precision { get; }`. Implemented by
+  `Ddl\Column\Numeric`, `Ddl\Column\Decimal`, `Ddl\Column\Floating`, `Ddl\Column\Time`, and
+  `Ddl\Column\Timestamp`.
+- `ScaleInterface` declares `public ?int $scale { get; }`. Implemented by `Ddl\Column\Numeric`
+  and `Ddl\Column\Decimal` only.
 - `CharacterSetInterface` declares `public ?string $characterSet { get; }`. Implemented by
-  `Character` and `Ddl\Column\Varchar`.
+  `Ddl\Column\Character` and `Ddl\Column\Varchar`.
 - `CollationInterface` declares `public ?string $collation { get; }`. Implemented by
   `Ddl\Column\Varchar`.
+- `Value\*` classes never implement these declaration attribute contracts.
 
 `Numeric` and `Decimal` use `$precision` for the exact numeric digits parameter. `Interval`
 leading and fractional precision remain concrete properties on `Interval` because that family has
 two distinct precision values.
 
-`Type\Varchar` supplies the `VARCHAR` keyword and leaves the alias null because no core
-consumer emits or accepts the alternate `CHARACTER VARYING` spelling. `Ddl\Column\Varchar` is the
-complete column type and adds the required positive `$length`, plus optional `$characterSet` and
-`$collation`; its `__toString()` renders the complete declaration, including those clauses.
-`Value\Varchar` extends the same keyword identity but carries only its string payload and does not
-claim declaration attributes.
+`Ddl\Column` types own the declaration attributes for each family:
+`Character` (length, character set), `Numeric` and `Decimal` (precision, scale), `Floating`,
+`Time`, and `Timestamp` (precision, with time zone attributes), `Interval` (qualifier, leading and
+fractional precision), and `Varchar` (length, character set, collation).
+
+`Type\Varchar` supplies the `VARCHAR` keyword identity and leaves the alias null because no core
+consumer emits or accepts the alternate `CHARACTER VARYING` spelling. It implements only
+`TypeInterface`. `Ddl\Column\Varchar` is the complete column type and implements `KeywordInterface`
+plus the required positive `$length`, optional `$characterSet`, and `$collation`; its `__toString()`
+renders the complete declaration, including those clauses. `Value\Varchar` carries the same keyword
+identity and only its string payload, implementing `KeywordInterface` and `ValueInterface` without
+declaration attributes.
 
 `IntervalQualifier` describes the standard interval qualifier and validates which precision and
 fractional precision attributes are allowed.
@@ -90,10 +99,11 @@ fractional precision attributes are allowed.
 `PhpDb\Sql\ValueInterface` extends `TypeInterface` and declares
 `public string|bool|null $value { get; }`.
 
-A concrete `PhpDb\Sql\Value\*` class carries its SQL type identity and its payload. It implements
-only the contracts that apply to every value in that role; declaration attributes such as length,
-character set, and collation belong to the matching `Ddl\Column\*` type. `Value\Varchar`, for
-example, exposes the `VARCHAR` keyword and a string `$value`, but no length or collation.
+A concrete `PhpDb\Sql\Value\*` class carries only its SQL type identity and its payload. It
+implements only the contracts that apply to every value in that role; declaration attributes such
+as length, precision, scale, character set, time zone, qualifier, and collation belong to the
+matching `Ddl\Column\*` type. `Value\Varchar` exposes the `VARCHAR` keyword and a string `$value`,
+but no length or collation; the other value classes likewise carry only `$value`.
 
 Concrete payload properties are `public protected(set)` and may declare a set hook. Driver value
 subclasses can override the hook to validate their payload. The value classes are non-final so
